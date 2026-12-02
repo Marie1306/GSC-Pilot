@@ -2311,3 +2311,35 @@ qui n'était jamais un prix s'ouvre.
 `npm run typecheck && npm run lint && npm test && npm run build` verts
 (547 tests, inchangé). Aucune migration — correctif de permission pur.
 **Poussé (`5bcde57`)**.
+
+## SEAO — démarcation entre dossiers en cours et dossiers clos (2 décembre 2026)
+
+Demande explicite de l'utilisatrice (capture d'écran de la liste SEAO) :
+« j'aimerais qu'il y ait une démarcation entre ceux en cours et ceux
+non-soumissionné » — les 5 statuts (`a_l_etude`/`en_soumission`/
+`non_soumissionne`/`gagne`/`perdu`, `decideSeaoGoNoGo`/
+`decideSeaoOutcome`, `seao/service.ts`) s'affichaient tous mélangés dans
+une seule grille (`SeaoList.tsx`), sans distinction visuelle entre un
+dossier encore actionnable et un dossier dont l'issue est déjà connue.
+
+**Question posée explicitement avant de coder** (AskUserQuestion) : la 2e
+section doit-elle contenir UNIQUEMENT « Non soumissionné », ou aussi
+Gagné/Perdu ? Confirmé : **Gagné/Perdu rejoignent la section « Clos »**
+avec Non soumissionné — les trois sont des issues décidées, peu importe
+laquelle ; les laisser mélangés à « En cours » (À l'étude/En soumission)
+aurait été trompeur dans l'autre sens, un dossier Gagné ou Perdu ayant
+bel et bien été soumissionné.
+
+**Implémenté** : `SeaoList.tsx` sépare maintenant `rows` en `activeRows`
+(`a_l_etude`/`en_soumission`) et `closedRows` (le reste) — même patron
+exact que `RollingsPage.tsx`/`ExternalSaleList.tsx` (2 `card` empilées,
+la 2e titrée « Appels d'offres clos » et masquée si vide, jamais un
+onglet qui cacherait un des deux groupes — la demande était une
+« démarcation », pas un filtre). Le rendu de chaque carte extrait dans
+`SeaoCardGrid` (évite la duplication entre les 2 sections), aucun
+changement de contenu par carte. Aucun changement backend — tri/filtrage
+purement côté client sur un champ déjà exposé (`status`).
+
+`npm run typecheck && npm run lint && npm test && npm run build` verts
+(547 tests, inchangé — correctif d'affichage pur, aucune règle métier).
+Aucune migration. **Poussé (`f87f783`)**.
