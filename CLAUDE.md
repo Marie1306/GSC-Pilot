@@ -2343,3 +2343,88 @@ purement côté client sur un champ déjà exposé (`status`).
 `npm run typecheck && npm run lint && npm test && npm run build` verts
 (547 tests, inchangé — correctif d'affichage pur, aucune règle métier).
 Aucune migration. **Poussé (`f87f783`)**.
+
+## Call de service — temps facturable direct sur le Bon de travail (2 décembre 2026)
+
+Demande explicite de l'utilisatrice : « Lorsque le technicien crée le call
+de service, j'aimerais qu'il puisse rentrer les heures directement dans
+le bon de travail du call de service... au lieu de le relier au punch »
+— une ligne temps de transport (km déjà existant + heures de-à, ex. 9h à
+13h) et une case ajustement (ex. -30 minutes pour une pause non payée
+chez le client), avec un total d'heures facturables visible.
+
+**Quatre décisions confirmées avec Marie (AskUserQuestion) avant de
+coder** — la portée touchait potentiellement la paie et la facturation,
+deux mécanismes déjà soigneusement cloisonnés ailleurs dans l'appli :
+1. **Complètement séparé du punch** — nouveau champ sur le Bon de
+   travail, aucun `TimeEntry` créé, ne touche jamais les heures/la paie de
+   l'employé. Sert uniquement à calculer le $ facturé au client.
+2. **Un seul bloc par Bon de travail** — pas par technicien assigné, même
+   si plusieurs techniciens peuvent être sur un même BT.
+3. **Deux lignes distinctes** — transport ET travail sur place, chacune sa
+   propre plage « de-à », plutôt qu'une seule plage fusionnée couvrant
+   toute la visite.
+4. **Classe/taux à la saisie, calcul automatique** — comme le punch
+   actuel, plutôt que des heures brutes tarifées après coup par Direction.
+
+### Implémentation
+
+**Schéma (migration additive)** — nouveaux champs sur `BonDeTravail` :
+`transportStartTime`/`transportEndTime`/`onsiteStartTime`/`onsiteEndTime`
+(`String?`, format `"HH:MM"` — texte simple, **jamais un `DateTime`**,
+pour éviter exactement le piège des dates-calendrier du 8 septembre 2026,
+CLAUDE.md : ce ne sont que des heures d'horloge, sans date ni fuseau) ;
+`billableAdjustmentMinutes` (`Int`, signé — négatif retire du temps,
+positif en ajoute, toujours en minutes comme `TimeEntry.roundedMinutes`) ;
+`billableTechLevelId`/`billableRateType` (un seul choix pour tout le BT,
+jamais par technicien, confirmé).
+
+**`packages/business-rules/src/service-calls.ts`** — nouvelles
+`clockRangeMinutes` (minutes entre deux `"HH:MM"`, jamais négatif, jamais
+un `Date`) et `directBillableTimeTotals` (transport + travail sur place +
+ajustement, clampé à 0, × taux de la classe/type choisi) — **aucun champ
+coût** dans le résultat, contrairement à `serviceCallLaborTotals` : ce
+temps ne touche jamais la paie, conformément à la décision confirmée.
+
+**`apps/api/src/modules/serviceCalls/service.ts`** — `directBillableTimeTotals`
+branchée dans **les deux chemins** qui calculaient déjà les totaux d'un
+BT : `computeBonDeTravailFinancials` (détail du BT) ET
+`bonDeTravailSaleTotal` (carte de la liste des Calls) — pour ne pas
+reproduire la divergence carte/détail déjà rencontrée et documentée
+ailleurs (`listProjects`/`computeProjectFinancials`, voir CLAUDE.md, 4
+septembre 2026). Le $ s'ajoute uniquement à `totalSale`, **jamais à
+`totalCost`** (aucun coût, confirmé). `getServiceCallInvoiceBreakdowns`
+gagne une ligne dédiée (« {classe} - taux horaire {type} (temps de
+transport et travail) ») quand une classe/taux est choisie, même patron
+que les lignes main-d'œuvre/km/repas déjà là.
+
+**Frontend** (`BonDeTravailDetail.tsx`) — nouvelle section « Temps
+facturable » entre Frais de déplacement et Résumé : champs `de-à`
+(`type="time"`) pour transport et travail sur place + case Ajustement
+(minutes), **visibles et modifiables par quiconque peut déjà ouvrir ce
+BT** (même portée que km/repas, aucun gate supplémentaire — le
+technicien doit pouvoir les remplir). Un aperçu en direct des heures
+(`clockRangeMinutes`, réutilisée telle quelle côté client, même principe
+que les totaux en direct de `ExternalSaleForm.tsx`) s'affiche sans
+attendre l'enregistrement. Classe + type de taux : **visibles seulement
+si `canSeeServicePricing`** (Direction/Administration/Propriétaire) —
+même principe exact que les Pièces plus haut dans ce même écran
+(technicien saisit le brut, Direction/Administration/Propriétaire choisit
+ce qui détermine le prix) — jamais de $ visible pour un technicien.
+
+Vérifié contre Postgres local (script jetable, supprimé après usage) :
+transport 1h + travail 4h − 30 min d'ajustement = 4h30 facturable à
+100 $/h = 450 $ ; aucun `TimeEntry` créé par ce mécanisme ; un ajustement
+qui ferait descendre sous zéro clampe à 0 (jamais négatif, même avec du
+transport déjà compté) ; carte de liste (`salePrice`) cohérente avec le
+détail (`totalSale`) — les deux chemins dupliqués vérifiés ensemble pour
+écarter toute divergence ; ligne de facture correcte une fois le BT
+facturé (4,5 h × 100 $ = 450 $). `npm run typecheck && npm run lint &&
+npm test && npm run build` verts (558 tests, +11 depuis la session
+précédente), **revérifié par tar-copy + `npm ci && npm run build && npm
+test`** (même discipline que tout changement de schéma Prisma).
+
+**Fait par Marie le 2 décembre 2026, confirmé** (« C'est collé ») avant
+le push, committé localement en attendant cette confirmation plutôt que
+de pousser d'abord (règle du 13 novembre 2026 respectée) — **poussé
+(`9f191e8`)**.
