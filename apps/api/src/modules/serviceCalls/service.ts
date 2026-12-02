@@ -38,7 +38,15 @@
  * Un Bon de travail déjà facturé (invoicePlanEntryId posé) est figé — même
  * principe qu'une facture envoyée partout ailleurs dans l'appli.
  */
-import { canSeeServicePricing, saleFromCost, serviceCallLaborTotals, serviceCallExpenseTotal, rateForType, type Persona } from "@gsc-pilot/business-rules";
+import {
+  canSeeServicePricing,
+  saleFromCost,
+  serviceCallLaborTotals,
+  serviceCallExpenseTotal,
+  rateForType,
+  directBillableTimeTotals,
+  type Persona,
+} from "@gsc-pilot/business-rules";
 import { prisma } from "../../db.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { ensureContactRow } from "../clientRequests/service.js";
@@ -222,6 +230,14 @@ interface BonDeTravailFinancialsInput {
   mealsBreakfastCount: number;
   mealsLunchCount: number;
   mealsDinnerCount: number;
+  // Temps facturable direct (2 décembre 2026) — décorrélé du punch, voir timeEntries ci-dessous.
+  transportStartTime: string | null;
+  transportEndTime: string | null;
+  onsiteStartTime: string | null;
+  onsiteEndTime: string | null;
+  billableAdjustmentMinutes: number;
+  billableTechLevelId: string | null;
+  billableRateType: string | null;
   timeEntries: {
     status: string;
     roundedMinutes: number | null;
@@ -259,7 +275,23 @@ function bonDeTravailSaleTotal(bt: BonDeTravailFinancialsInput, techLevelsById: 
     { mealsBreakfastCount: bt.mealsBreakfastCount, mealsLunchCount: bt.mealsLunchCount, mealsDinnerCount: bt.mealsDinnerCount },
     rates,
   );
-  return labor.sale + partsSale + expenses;
+  // Temps facturable direct (2 décembre 2026) — même fonction que
+  // computeBonDeTravailFinancials ci-dessous, jamais réimplémentée, pour ne
+  // pas reproduire la divergence carte/détail déjà documentée ailleurs
+  // (listProjects/computeProjectFinancials, voir CLAUDE.md).
+  const directBillable = directBillableTimeTotals(
+    {
+      transportStartTime: bt.transportStartTime,
+      transportEndTime: bt.transportEndTime,
+      onsiteStartTime: bt.onsiteStartTime,
+      onsiteEndTime: bt.onsiteEndTime,
+      adjustmentMinutes: bt.billableAdjustmentMinutes,
+      techLevelId: bt.billableTechLevelId,
+      rateType: bt.billableRateType as "regular" | "overtime" | "extra" | null,
+    },
+    techLevelsById,
+  );
+  return labor.sale + partsSale + expenses + directBillable.sale;
 }
 
 async function loadExpenseContext(): Promise<{
@@ -377,6 +409,13 @@ export interface ServiceCallTotalsDto {
   partsCost?: number;
   partsSale?: number;
   expenses?: number;
+  // Temps facturable direct (2 décembre 2026) — décorrélé du punch, voir
+  // BonDeTravailDetailDto. Toujours présent dès que showFinancials (même
+  // condition que les autres champs ci-dessus), jamais caché même à 0 pour
+  // que l'interface puisse distinguer "pas de temps direct saisi" de
+  // "champ non chargé".
+  directBillableMinutes?: number;
+  directBillableSale?: number;
   totalCost?: number;
   totalSale?: number;
 }
@@ -597,6 +636,14 @@ export interface UpdateBonDeTravailInput {
   mealsLunchCount?: number;
   mealsDinnerCount?: number;
   summary?: string | null;
+  // Temps facturable direct (2 décembre 2026) — voir BonDeTravailDetailDto/schema.prisma.
+  transportStartTime?: string | null;
+  transportEndTime?: string | null;
+  onsiteStartTime?: string | null;
+  onsiteEndTime?: string | null;
+  billableAdjustmentMinutes?: number;
+  billableTechLevelId?: string | null;
+  billableRateType?: string | null;
 }
 
 export async function updateBonDeTravail(id: string, patch: UpdateBonDeTravailInput): Promise<void> {
@@ -610,6 +657,13 @@ export async function updateBonDeTravail(id: string, patch: UpdateBonDeTravailIn
   if (patch.mealsLunchCount !== undefined) data.mealsLunchCount = patch.mealsLunchCount;
   if (patch.mealsDinnerCount !== undefined) data.mealsDinnerCount = patch.mealsDinnerCount;
   if (patch.summary !== undefined) data.summary = patch.summary;
+  if (patch.transportStartTime !== undefined) data.transportStartTime = patch.transportStartTime;
+  if (patch.transportEndTime !== undefined) data.transportEndTime = patch.transportEndTime;
+  if (patch.onsiteStartTime !== undefined) data.onsiteStartTime = patch.onsiteStartTime;
+  if (patch.onsiteEndTime !== undefined) data.onsiteEndTime = patch.onsiteEndTime;
+  if (patch.billableAdjustmentMinutes !== undefined) data.billableAdjustmentMinutes = patch.billableAdjustmentMinutes;
+  if (patch.billableTechLevelId !== undefined) data.billableTechLevelId = patch.billableTechLevelId;
+  if (patch.billableRateType !== undefined) data.billableRateType = patch.billableRateType;
   await prisma.bonDeTravail.update({ where: { id }, data });
 }
 
@@ -708,12 +762,17 @@ async function computeBonDeTravailFinancials(bt: BonDeTravailFinancialsInput): P
   partsCost: number;
   partsSale: number;
   expenses: number;
+  directBillableMinutes: number;
+  directBillableHours: number;
+  directBillableSale: number;
   totalCost: number;
   totalSale: number;
 }> {
   const settings = await prisma.settings.findFirst();
   if (!settings) throw new HttpError(500, "Paramètres non initialisés — lancer le seed.");
-  const techLevelIds = [...new Set(bt.timeEntries.map((entry) => entry.techLevelId).filter((id): id is string => !!id))];
+  const techLevelIds = [
+    ...new Set([...bt.timeEntries.map((entry) => entry.techLevelId), bt.billableTechLevelId].filter((id): id is string => !!id)),
+  ];
   const techLevels = await prisma.techLevel.findMany({ where: { id: { in: techLevelIds } } });
   const techLevelsById = Object.fromEntries(
     techLevels.map((techLevel) => [
@@ -747,6 +806,21 @@ async function computeBonDeTravailFinancials(bt: BonDeTravailFinancialsInput): P
       dinnerRate: Number(settings.dinnerRate),
     },
   );
+  // Temps facturable direct (2 décembre 2026) — décorrélé du punch, jamais
+  // de coût (ne touche jamais la paie, confirmé par l'utilisatrice) : son $
+  // s'ajoute UNIQUEMENT à totalSale, jamais à totalCost.
+  const directBillable = directBillableTimeTotals(
+    {
+      transportStartTime: bt.transportStartTime,
+      transportEndTime: bt.transportEndTime,
+      onsiteStartTime: bt.onsiteStartTime,
+      onsiteEndTime: bt.onsiteEndTime,
+      adjustmentMinutes: bt.billableAdjustmentMinutes,
+      techLevelId: bt.billableTechLevelId,
+      rateType: bt.billableRateType as "regular" | "overtime" | "extra" | null,
+    },
+    techLevelsById,
+  );
   return {
     laborHours: labor.hours,
     laborCost: labor.cost,
@@ -754,8 +828,11 @@ async function computeBonDeTravailFinancials(bt: BonDeTravailFinancialsInput): P
     partsCost: Math.round(partsCost * 100) / 100,
     partsSale: Math.round(partsSale * 100) / 100,
     expenses,
+    directBillableMinutes: directBillable.minutes,
+    directBillableHours: directBillable.hours,
+    directBillableSale: directBillable.sale,
     totalCost: Math.round((labor.cost + partsCost + expenses) * 100) / 100,
-    totalSale: Math.round((labor.sale + partsSale + expenses) * 100) / 100,
+    totalSale: Math.round((labor.sale + partsSale + expenses + directBillable.sale) * 100) / 100,
   };
 }
 
@@ -811,7 +888,12 @@ export async function getServiceCallInvoiceBreakdowns(invoicePlanEntryIds: strin
     },
     orderBy: { createdAt: "asc" },
   });
-  const techLevelIds = [...new Set(bts.flatMap((bt) => bt.timeEntries.map((entry) => entry.techLevelId).filter((id): id is string => !!id)))];
+  const techLevelIds = [
+    ...new Set([
+      ...bts.flatMap((bt) => bt.timeEntries.map((entry) => entry.techLevelId)),
+      ...bts.map((bt) => bt.billableTechLevelId),
+    ].filter((id): id is string => !!id)),
+  ];
   const techLevels = await prisma.techLevel.findMany({ where: { id: { in: techLevelIds } } });
   const techLevelsById = Object.fromEntries(techLevels.map((techLevel) => [techLevel.id, techLevel]));
 
@@ -846,6 +928,38 @@ export async function getServiceCallInvoiceBreakdowns(invoicePlanEntryIds: strin
     for (const group of laborGroups.values()) {
       const quantity = Math.round(group.hours * 100) / 100;
       lines.push({ description: group.label, quantity, unitPrice: group.rate, amount: Math.round(quantity * group.rate * 100) / 100 });
+    }
+
+    // Temps facturable direct (2 décembre 2026) — décorrélé du punch, voir
+    // directBillableTimeTotals (business-rules). Une seule ligne, jamais
+    // groupée par rien d'autre — un seul choix de classe/taux pour tout le BT.
+    const rawBillableTechLevel = bt.billableTechLevelId ? techLevelsById[bt.billableTechLevelId] : undefined;
+    if (rawBillableTechLevel && (bt.billableRateType === "regular" || bt.billableRateType === "overtime" || bt.billableRateType === "extra")) {
+      const billableTechLevelRates = {
+        regularRate: Number(rawBillableTechLevel.regularRate),
+        overtimeRate: Number(rawBillableTechLevel.overtimeRate),
+        extraRate: Number(rawBillableTechLevel.extraRate),
+      };
+      const direct = directBillableTimeTotals(
+        {
+          transportStartTime: bt.transportStartTime,
+          transportEndTime: bt.transportEndTime,
+          onsiteStartTime: bt.onsiteStartTime,
+          onsiteEndTime: bt.onsiteEndTime,
+          adjustmentMinutes: bt.billableAdjustmentMinutes,
+          techLevelId: bt.billableTechLevelId,
+          rateType: bt.billableRateType,
+        },
+        { [bt.billableTechLevelId!]: billableTechLevelRates },
+      );
+      if (direct.hours > 0) {
+        lines.push({
+          description: `${rawBillableTechLevel.label} - taux horaire ${SERVICE_RATE_TYPE_LABELS_FR[bt.billableRateType]} (temps de transport et travail)`,
+          quantity: direct.hours,
+          unitPrice: rateForType(billableTechLevelRates, bt.billableRateType),
+          amount: direct.sale,
+        });
+      }
     }
 
     // Déplacement.
@@ -896,6 +1010,17 @@ export interface BonDeTravailDetailDto {
   mealsBreakfastCount: number;
   mealsLunchCount: number;
   mealsDinnerCount: number;
+  // Temps facturable direct (2 décembre 2026) — décorrélé du punch (voir
+  // schema.prisma/directBillableTimeTotals) : ne compte jamais dans
+  // timeEntries ci-dessous, jamais de coût, seulement un $ facturé
+  // (totals.directBillableSale).
+  transportStartTime: string | null;
+  transportEndTime: string | null;
+  onsiteStartTime: string | null;
+  onsiteEndTime: string | null;
+  billableAdjustmentMinutes: number;
+  billableTechLevelId: string | null;
+  billableRateType: string | null;
   summary: string | null;
   signatureCaptured: boolean;
   signatureImageUrl: string | null;
@@ -928,6 +1053,8 @@ export async function getBonDeTravailDetail(id: string, viewerPersona: Persona):
     totals.partsCost = financials.partsCost;
     totals.partsSale = financials.partsSale;
     totals.expenses = financials.expenses;
+    totals.directBillableMinutes = financials.directBillableMinutes;
+    totals.directBillableSale = financials.directBillableSale;
     totals.totalCost = financials.totalCost;
     totals.totalSale = financials.totalSale;
   } else {
@@ -953,6 +1080,13 @@ export async function getBonDeTravailDetail(id: string, viewerPersona: Persona):
     mealsBreakfastCount: bt.mealsBreakfastCount,
     mealsLunchCount: bt.mealsLunchCount,
     mealsDinnerCount: bt.mealsDinnerCount,
+    transportStartTime: bt.transportStartTime,
+    transportEndTime: bt.transportEndTime,
+    onsiteStartTime: bt.onsiteStartTime,
+    onsiteEndTime: bt.onsiteEndTime,
+    billableAdjustmentMinutes: bt.billableAdjustmentMinutes,
+    billableTechLevelId: bt.billableTechLevelId,
+    billableRateType: bt.billableRateType,
     summary: bt.summary,
     signatureCaptured: bt.signatureCaptured,
     signatureImageUrl: bt.signatureImageUrl,

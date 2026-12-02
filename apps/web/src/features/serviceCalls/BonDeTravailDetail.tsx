@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { canReassignServiceCall, canPriceServiceParts, canApproveServiceCall, canSeeServicePricing } from "@gsc-pilot/business-rules";
+import { canReassignServiceCall, canPriceServiceParts, canApproveServiceCall, canSeeServicePricing, clockRangeMinutes } from "@gsc-pilot/business-rules";
 import { useAuth } from "../../lib/auth/useAuth.js";
 import { formatCalendarDate } from "../../lib/date.js";
 import { useOnlineStatus } from "../../offline/useOnlineStatus.js";
@@ -8,6 +8,7 @@ import { enqueue } from "../../offline/sync.js";
 import { OfflineBanner } from "../../offline/OfflineBanner.js";
 import { fetchPunchableEmployees } from "../timePunch/api.js";
 import { StartTaskModal } from "../timePunch/StartTaskModal.js";
+import { fetchTechLevels } from "../settings/api.js";
 import {
   fetchBonDeTravailDetail,
   updateBonDeTravail,
@@ -51,6 +52,15 @@ interface PendingPart {
  * plutôt qu'en case à cocher (plusieurs techniciens sur un même BT
  * peuvent chacun réclamer un repas, confirmé par Marie). Jamais de prix
  * pour un technicien (canSeeServicePricing, inchangé).
+ *
+ * Temps facturable direct (2 décembre 2026, demande explicite) — section
+ * « Temps facturable », DÉCORRÉLÉE du punch (Punchs ci-dessus, inchangé) :
+ * transport + travail sur place (heures de-à) + ajustement, saisis par
+ * quiconque peut ouvrir ce BT (même portée que km/repas, aucun gate
+ * supplémentaire). Même patron que les Pièces plus bas : le technicien
+ * entre les heures brutes, Direction/Administration/Propriétaire
+ * (showFinancials) choisit la classe/le type de taux qui calcule le $ —
+ * jamais l'inverse, jamais de prix visible pour un technicien.
  */
 export function BonDeTravailDetail({ id, onClose }: BonDeTravailDetailProps) {
   const { employee } = useAuth();
@@ -58,11 +68,17 @@ export function BonDeTravailDetail({ id, onClose }: BonDeTravailDetailProps) {
   const online = useOnlineStatus();
   const detailQuery = useQuery({ queryKey: ["bon-de-travail", id], queryFn: () => fetchBonDeTravailDetail(id) });
   const employeesQuery = useQuery({ queryKey: ["time-entries", "employees"], queryFn: fetchPunchableEmployees });
+  const techLevelsQuery = useQuery({ queryKey: ["tech-levels"], queryFn: fetchTechLevels });
   const bt = detailQuery.data?.bonDeTravail;
 
   const [scheduledDraft, setScheduledDraft] = useState<string | null>(null);
   const [summaryDraft, setSummaryDraft] = useState<string | null>(null);
   const [kmDraft, setKmDraft] = useState<string | null>(null);
+  const [transportStartDraft, setTransportStartDraft] = useState<string | null>(null);
+  const [transportEndDraft, setTransportEndDraft] = useState<string | null>(null);
+  const [onsiteStartDraft, setOnsiteStartDraft] = useState<string | null>(null);
+  const [onsiteEndDraft, setOnsiteEndDraft] = useState<string | null>(null);
+  const [adjustmentDraft, setAdjustmentDraft] = useState<string | null>(null);
   const [newPartName, setNewPartName] = useState("");
   const [newPartQty, setNewPartQty] = useState("1");
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
@@ -154,6 +170,19 @@ export function BonDeTravailDetail({ id, onClose }: BonDeTravailDetailProps) {
   const scheduled = scheduledDraft ?? (bt.scheduledAt ? bt.scheduledAt.slice(0, 10) : "");
   const summary = summaryDraft ?? bt.summary ?? "";
   const km = kmDraft ?? (bt.kmTraveled !== null ? String(bt.kmTraveled) : "");
+  const transportStart = transportStartDraft ?? bt.transportStartTime ?? "";
+  const transportEnd = transportEndDraft ?? bt.transportEndTime ?? "";
+  const onsiteStart = onsiteStartDraft ?? bt.onsiteStartTime ?? "";
+  const onsiteEnd = onsiteEndDraft ?? bt.onsiteEndTime ?? "";
+  const adjustment = adjustmentDraft ?? String(bt.billableAdjustmentMinutes);
+  // Aperçu en direct (minutes seulement, jamais de $) — recalculé des
+  // valeurs affichées ci-dessus, visible à tout le monde même avant
+  // l'enregistrement (onBlur), même principe que les totaux en direct de
+  // ExternalSaleForm.tsx (jamais réimplémenté, clockRangeMinutes partagé).
+  const transportPreviewMinutes = clockRangeMinutes(transportStart || null, transportEnd || null) ?? 0;
+  const onsitePreviewMinutes = clockRangeMinutes(onsiteStart || null, onsiteEnd || null) ?? 0;
+  const billablePreviewMinutes = Math.max(0, transportPreviewMinutes + onsitePreviewMinutes + (Number(adjustment) || 0));
+  const techLevels = techLevelsQuery.data?.techLevels ?? [];
 
   return (
     <div className="modal-backdrop">
@@ -442,6 +471,105 @@ export function BonDeTravailDetail({ id, onClose }: BonDeTravailDetailProps) {
 
           <div className="section-heading" style={{ marginTop: 20 }}>
             <div>
+              <h3>Temps facturable</h3>
+              <p>Saisi directement ici — jamais relié au punch, ne compte jamais dans les heures/paie de l'employé.</p>
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label>Transport — début</label>
+              <input
+                type="time"
+                disabled={locked}
+                value={transportStart}
+                onChange={(event) => setTransportStartDraft(event.target.value)}
+                onBlur={() => updateMutation.mutate({ transportStartTime: transportStart || null })}
+              />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label>Transport — fin</label>
+              <input
+                type="time"
+                disabled={locked}
+                value={transportEnd}
+                onChange={(event) => setTransportEndDraft(event.target.value)}
+                onBlur={() => updateMutation.mutate({ transportEndTime: transportEnd || null })}
+              />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label>Travail sur place — début</label>
+              <input
+                type="time"
+                disabled={locked}
+                value={onsiteStart}
+                onChange={(event) => setOnsiteStartDraft(event.target.value)}
+                onBlur={() => updateMutation.mutate({ onsiteStartTime: onsiteStart || null })}
+              />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label>Travail sur place — fin</label>
+              <input
+                type="time"
+                disabled={locked}
+                value={onsiteEnd}
+                onChange={(event) => setOnsiteEndDraft(event.target.value)}
+                onBlur={() => updateMutation.mutate({ onsiteEndTime: onsiteEnd || null })}
+              />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label>Ajustement (minutes)</label>
+              <input
+                type="number"
+                step={1}
+                style={{ width: 90 }}
+                disabled={locked}
+                value={adjustment}
+                onChange={(event) => setAdjustmentDraft(event.target.value)}
+                onBlur={() => updateMutation.mutate({ billableAdjustmentMinutes: Math.round(Number(adjustment) || 0) })}
+              />
+            </div>
+          </div>
+          <p style={{ fontSize: 12, color: "var(--gsc-color-muted)", margin: "6px 0 0" }}>
+            Ajustement négatif pour retirer du temps (ex. -30 pour une pause de 30 minutes non payée chez le client).
+          </p>
+          <p style={{ fontSize: 13, margin: "8px 0 0" }}>
+            Temps facturable : <strong>{formatHours(billablePreviewMinutes)}</strong>
+          </p>
+          {showFinancials && (
+            <div style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Classe</label>
+                <select
+                  disabled={locked}
+                  value={bt.billableTechLevelId ?? ""}
+                  onChange={(event) => updateMutation.mutate({ billableTechLevelId: event.target.value || null })}
+                >
+                  <option value="">—</option>
+                  {techLevels.map((techLevel) => (
+                    <option key={techLevel.id} value={techLevel.id}>
+                      {techLevel.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Type de taux</label>
+                <select
+                  disabled={locked}
+                  value={bt.billableRateType ?? ""}
+                  onChange={(event) => updateMutation.mutate({ billableRateType: event.target.value || null })}
+                >
+                  <option value="">—</option>
+                  <option value="regular">Régulier</option>
+                  <option value="overtime">Temps supplémentaire</option>
+                  <option value="extra">Extra</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          <div className="section-heading" style={{ marginTop: 20 }}>
+            <div>
               <h3>Résumé</h3>
               <p>Obligatoire avant l'approbation.</p>
             </div>
@@ -523,6 +651,14 @@ export function BonDeTravailDetail({ id, onClose }: BonDeTravailDetailProps) {
                 <div>
                   <span>Frais de déplacement</span>
                   <strong>{formatCurrency(bt.totals.expenses ?? 0)}</strong>
+                </div>
+                <div>
+                  <span>Temps facturable (direct)</span>
+                  <strong>{formatHours(bt.totals.directBillableMinutes ?? 0)}</strong>
+                </div>
+                <div>
+                  <span>Temps facturable (vente)</span>
+                  <strong>{formatCurrency(bt.totals.directBillableSale ?? 0)}</strong>
                 </div>
                 <div>
                   <span>Total facturé au client</span>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rateForType, serviceCallLaborTotals, serviceCallExpenseTotal } from "../src/service-calls.js";
+import { rateForType, serviceCallLaborTotals, serviceCallExpenseTotal, clockRangeMinutes, directBillableTimeTotals } from "../src/service-calls.js";
 
 const senior = { regularRate: 128.12, overtimeRate: 153.74, extraRate: 189.63 };
 
@@ -53,4 +53,56 @@ describe("Frais de déplacement et repas", () => {
     expect(serviceCallExpenseTotal(0, { ...noMeals, mealsLunchCount: 2 }, rates)).toBe(40));
   it("kilométrage + repas combinés", () => expect(serviceCallExpenseTotal(50, { ...noMeals, mealsBreakfastCount: 1 }, rates)).toBe(49));
   it("aucun frais", () => expect(serviceCallExpenseTotal(null, noMeals, rates)).toBe(0));
+});
+
+describe("Minutes entre deux heures d'horloge (clockRangeMinutes)", () => {
+  it("de 9h à 13h = 240 minutes", () => expect(clockRangeMinutes("09:00", "13:00")).toBe(240));
+  it("de 8h30 à 9h05 = 35 minutes", () => expect(clockRangeMinutes("08:30", "09:05")).toBe(35));
+  it("fin avant début → 0, jamais négatif", () => expect(clockRangeMinutes("13:00", "09:00")).toBe(0));
+  it("l'une des deux heures absente → null", () => {
+    expect(clockRangeMinutes(null, "13:00")).toBeNull();
+    expect(clockRangeMinutes("09:00", undefined)).toBeNull();
+  });
+  it("format invalide → null", () => expect(clockRangeMinutes("9h00", "13:00")).toBeNull());
+});
+
+describe("Temps facturable direct d'un Bon de travail (2 décembre 2026) — décorrélé du punch", () => {
+  const techLevelsById = { tl1: senior };
+
+  it("transport + travail sur place, classe régulière", () => {
+    const totals = directBillableTimeTotals(
+      { transportStartTime: "07:00", transportEndTime: "08:00", onsiteStartTime: "08:00", onsiteEndTime: "12:00", techLevelId: "tl1", rateType: "regular" },
+      techLevelsById,
+    );
+    expect(totals.minutes).toBe(300); // 1h transport + 4h travail
+    expect(totals.hours).toBe(5);
+    expect(totals.sale).toBeCloseTo(5 * 128.12, 2);
+  });
+
+  it("ajustement négatif retire du temps (pause non payée)", () => {
+    const totals = directBillableTimeTotals(
+      { onsiteStartTime: "09:00", onsiteEndTime: "13:00", adjustmentMinutes: -30, techLevelId: "tl1", rateType: "regular" },
+      techLevelsById,
+    );
+    expect(totals.minutes).toBe(210); // 4h - 30min
+    expect(totals.sale).toBeCloseTo(3.5 * 128.12, 2);
+  });
+
+  it("ajustement ne fait jamais descendre sous zéro", () => {
+    const totals = directBillableTimeTotals({ onsiteStartTime: "09:00", onsiteEndTime: "09:10", adjustmentMinutes: -999 }, techLevelsById);
+    expect(totals.minutes).toBe(0);
+  });
+
+  it("sans classe/taux choisi, aucun $ facturé (mais les minutes restent comptées)", () => {
+    const totals = directBillableTimeTotals({ onsiteStartTime: "09:00", onsiteEndTime: "13:00" }, techLevelsById);
+    expect(totals.minutes).toBe(240);
+    expect(totals.sale).toBe(0);
+  });
+
+  it("jamais de coût — aucun champ cost dans le résultat, contrairement à serviceCallLaborTotals", () => {
+    const totals = directBillableTimeTotals({ onsiteStartTime: "09:00", onsiteEndTime: "13:00", techLevelId: "tl1", rateType: "regular" }, techLevelsById);
+    expect(totals).not.toHaveProperty("cost");
+  });
+
+  it("aucune plage renseignée → tout à zéro", () => expect(directBillableTimeTotals({}, techLevelsById).minutes).toBe(0));
 });

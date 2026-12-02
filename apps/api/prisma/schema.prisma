@@ -80,15 +80,16 @@ model Employee {
 // choisis au punch selon le type de temps réel. Remplace l'ancien billRate
 // unique (jamais utilisé par un vrai consommateur avant ce changement).
 model TechLevel {
-  id           String      @id @default(uuid())
-  label        String // ex. "Technicien niveau 1/2/expert"
-  regularRate  Decimal     @db.Decimal(10, 2)
-  overtimeRate Decimal     @db.Decimal(10, 2)
-  extraRate    Decimal     @db.Decimal(10, 2)
-  active       Boolean     @default(true)
-  sortOrder    Int         @default(0)
-  employees    Employee[]
-  timeEntries  TimeEntry[]
+  id            String         @id @default(uuid())
+  label         String // ex. "Technicien niveau 1/2/expert"
+  regularRate   Decimal        @db.Decimal(10, 2)
+  overtimeRate  Decimal        @db.Decimal(10, 2)
+  extraRate     Decimal        @db.Decimal(10, 2)
+  active        Boolean        @default(true)
+  sortOrder     Int            @default(0)
+  employees     Employee[]
+  timeEntries   TimeEntry[]
+  bonDeTravails BonDeTravail[]
 }
 
 /// Délégation d'approbation — table réelle avec historique (amélioration sur le blob unique de la v19),
@@ -126,14 +127,14 @@ model Contact {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  clientRequests ClientRequest[]
-  projects       Project[]
-  rollings       Rolling[]
-  serviceCalls   ServiceCall[]
-  deliveries     Delivery[]
-  externalSales  ExternalSale[]
-  seaoFiles      SeaoFile[]
-  soumissions    Soumission[]
+  clientRequests          ClientRequest[]
+  projects                Project[]
+  rollings                Rolling[]
+  serviceCalls            ServiceCall[]
+  deliveries              Delivery[]
+  externalSales           ExternalSale[]
+  seaoFiles               SeaoFile[]
+  soumissions             Soumission[]
   confirmationsDeCommande ConfirmationDeCommande[]
 
   @@index([email])
@@ -442,41 +443,41 @@ model BudgetRow {
 // ---------------------------------------------------------------------------
 
 model Soumission {
-  id        String @id @default(uuid())
-  displayId String @unique // format SO-AAAA-NNNN
-  budgetId  String
-  budget    Budget @relation(fields: [budgetId], references: [id])
+  id              String    @id @default(uuid())
+  displayId       String    @unique // format SO-AAAA-NNNN
+  budgetId        String
+  budget          Budget    @relation(fields: [budgetId], references: [id])
   // Dénormalisé depuis budget.clientRequest.contactId à la création — même
   // patron que Project/ExternalSale/Rolling.contactId. Gardé pour la
   // traçabilité, mais l'affichage « Présenté à » (nom/entreprise/courriel/
   // téléphone/adresse) lit plutôt ClientRequest via budget.clientRequestId
   // (14 novembre 2026) — même patron que getBudgetDetail, budgets/service.ts
   // — puisque Contact n'a pas de champ adresse, contrairement à ClientRequest.
-  contactId String?
-  contact   Contact? @relation(fields: [contactId], references: [id])
-  status    String @default("draft") // draft | sent | accepted | declined
+  contactId       String?
+  contact         Contact?  @relation(fields: [contactId], references: [id])
+  status          String    @default("draft") // draft | sent | accepted | declined
   // draft seulement modifiable (voir updateSoumission, soumissions/service.ts)
   // — une révision après envoi est une NOUVELLE Soumission, jamais une
   // modification silencieuse d'un document déjà remis au client.
-  introText String? // texte libre d'introduction/contexte, optionnel
-  termsText String? // conditions/validité, optionnel
+  introText       String? // texte libre d'introduction/contexte, optionnel
+  termsText       String? // conditions/validité, optionnel
   // Gelés à l'envoi (sendSoumission, status passe à "sent") via
   // computeInvoiceTax — jamais recalculés après coup, même principe que
   // InvoicePlanEntry.tpsAmount/tvqAmount/totalWithTax.
-  amountBeforeTax Decimal? @db.Decimal(12, 2)
-  tpsAmount       Decimal? @db.Decimal(12, 2)
-  tvqAmount       Decimal? @db.Decimal(12, 2)
-  totalWithTax    Decimal? @db.Decimal(12, 2)
-  sentAt    DateTime?
-  decidedAt DateTime? // accepted ou declined
-  createdById String
-  createdAt   DateTime @default(now())
+  amountBeforeTax Decimal?  @db.Decimal(12, 2)
+  tpsAmount       Decimal?  @db.Decimal(12, 2)
+  tvqAmount       Decimal?  @db.Decimal(12, 2)
+  totalWithTax    Decimal?  @db.Decimal(12, 2)
+  sentAt          DateTime?
+  decidedAt       DateTime? // accepted ou declined
+  createdById     String
+  createdAt       DateTime  @default(now())
   // Corbeille — même mécanisme que Budget/Project.deletedAt. Bloqué si une
   // Confirmation de commande existe déjà pour cette Soumission (voir
   // deleteSoumission, soumissions/service.ts).
-  deletedAt DateTime?
+  deletedAt       DateTime?
 
-  lines SoumissionLine[]
+  lines        SoumissionLine[]
   // Une seule confirmation par soumission (15 novembre 2026, Partie 2) — voir
   // le commentaire de deletedAt ci-dessus, implémenté dans deleteSoumission.
   confirmation ConfirmationDeCommande?
@@ -491,14 +492,14 @@ model SoumissionLine {
   soumission   Soumission @relation(fields: [soumissionId], references: [id], onDelete: Cascade)
   // Texte libre, multi-paragraphe (ex. portée, exclusions, notes) — confirmé
   // le 14 novembre 2026 avec de vrais exemples : jamais une seule ligne.
-  label     String
+  label        String
   // Quantité × prix unitaire (ex. "1x 1 000$" dans les vraies soumissions de
   // Marie) — amount reste le MONTANT CALCULÉ et stocké (qty × unitPrice),
   // jamais recalculé à la lecture, même principe que BudgetRow/ExternalSale.
-  qty       Decimal @default(1) @db.Decimal(10, 2)
-  unitPrice Decimal @default(0) @db.Decimal(12, 2)
-  amount    Decimal @db.Decimal(12, 2)
-  sortOrder Int     @default(0)
+  qty          Decimal    @default(1) @db.Decimal(10, 2)
+  unitPrice    Decimal    @default(0) @db.Decimal(12, 2)
+  amount       Decimal    @db.Decimal(12, 2)
+  sortOrder    Int        @default(0)
 }
 
 // Confirmation de commande (15 novembre 2026, Partie 2) — vraie conversion
@@ -508,8 +509,8 @@ model SoumissionLine {
 // statut draft/sent propre, contrairement à Soumission, puisqu'elle ne fait
 // que reprendre un contenu déjà figé).
 model ConfirmationDeCommande {
-  id           String     @id @default(uuid())
-  displayId    String     @unique // format CC-AAAA-NNNN
+  id              String     @id @default(uuid())
+  displayId       String     @unique // format CC-AAAA-NNNN
   // Limite assumée (pas demandé par Marie, jamais rencontré) : @unique au
   // niveau DB, pas seulement vérifié en code parmi les non-supprimées
   // (contrairement à Project.projectNumber, corrigé le 2 septembre 2026
@@ -518,31 +519,31 @@ model ConfirmationDeCommande {
   // ligne supprimée n'est pas purgée ou restaurée manuellement (le module
   // Corbeille, settings/trash.ts, ne couvre d'ailleurs pas encore ce
   // modèle ni Soumission). À revoir si Marie rencontre ce cas réel.
-  soumissionId String     @unique
-  soumission   Soumission @relation(fields: [soumissionId], references: [id])
+  soumissionId    String     @unique
+  soumission      Soumission @relation(fields: [soumissionId], references: [id])
   // Dénormalisé depuis soumission.contactId — même patron que Soumission
   // elle-même. L'affichage "Présenté à" relit ClientRequest via
   // soumission.budget.clientRequestId, même mécanisme que Soumission.
-  contactId      String?
-  contact        Contact? @relation(fields: [contactId], references: [id])
+  contactId       String?
+  contact         Contact?   @relation(fields: [contactId], references: [id])
   // Référence du bon de commande du client, si elle en fournit une —
   // jamais obligatoire, jamais devinée.
-  clientPoNumber String?
+  clientPoNumber  String?
   // Copiés tels quels depuis la Soumission acceptée — « même disposition,
   // mêmes lignes » (confirmé 13 novembre 2026) s'applique aussi à ces deux
   // champs, pas seulement aux lignes/montants.
-  introText String?
-  termsText String?
+  introText       String?
+  termsText       String?
   // Copiés tels quels depuis la Soumission acceptée au moment de la
   // conversion — toujours déjà non nuls à ce stade (une Soumission
   // "accepted" a nécessairement déjà été "sent" avant).
-  amountBeforeTax Decimal @db.Decimal(12, 2)
-  tpsAmount       Decimal @db.Decimal(12, 2)
-  tvqAmount       Decimal @db.Decimal(12, 2)
-  totalWithTax    Decimal @db.Decimal(12, 2)
-  createdById String
-  createdAt   DateTime @default(now())
-  deletedAt   DateTime?
+  amountBeforeTax Decimal    @db.Decimal(12, 2)
+  tpsAmount       Decimal    @db.Decimal(12, 2)
+  tvqAmount       Decimal    @db.Decimal(12, 2)
+  totalWithTax    Decimal    @db.Decimal(12, 2)
+  createdById     String
+  createdAt       DateTime   @default(now())
+  deletedAt       DateTime?
 
   lines ConfirmationDeCommandeLine[]
 }
@@ -552,10 +553,10 @@ model ConfirmationDeCommandeLine {
   confirmationId String
   confirmation   ConfirmationDeCommande @relation(fields: [confirmationId], references: [id], onDelete: Cascade)
   label          String
-  qty            Decimal @db.Decimal(10, 2)
-  unitPrice      Decimal @db.Decimal(12, 2)
-  amount         Decimal @db.Decimal(12, 2)
-  sortOrder      Int     @default(0)
+  qty            Decimal                @db.Decimal(10, 2)
+  unitPrice      Decimal                @db.Decimal(12, 2)
+  amount         Decimal                @db.Decimal(12, 2)
+  sortOrder      Int                    @default(0)
 }
 
 // ---------------------------------------------------------------------------
@@ -771,12 +772,10 @@ model ExternalSaleDocument {
  * elle. Piège de nommage volontaire, même principe qu'Assemblage/
  * Sous-assemblage déjà documenté dans CLAUDE.md : ne jamais fusionner les
  * deux mécanismes, ne jamais renommer le code pour suivre l'affichage.
- *
  * Contact capturé en texte brut (PAS encore via ensureContactRow) — la
  * résolution/fusion de Contact n'arrive qu'à la conversion
  * (convertExternalSaleQuoteToSale), pour qu'une soumission refusée ne
  * laisse jamais de trace dans la table Contact.
- *
  * Numéro DV-AAAA-NNNN — compteur propre, jamais partagé avec SO- (aucun
  * précédent dans ce schéma de deux types de documents partageant un
  * compteur).
@@ -836,10 +835,10 @@ model ExternalSaleQuoteLine {
   quoteId     String
   quote       ExternalSaleQuote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
   description String
-  qty         Decimal @db.Decimal(10, 2)
-  unitCost    Decimal @db.Decimal(12, 2)
-  amount      Decimal @db.Decimal(12, 2) // externalSaleLineAmount(qty, unitCost), gelé
-  sortOrder   Int     @default(0)
+  qty         Decimal           @db.Decimal(10, 2)
+  unitCost    Decimal           @db.Decimal(12, 2)
+  amount      Decimal           @db.Decimal(12, 2) // externalSaleLineAmount(qty, unitCost), gelé
+  sortOrder   Int               @default(0)
 }
 
 /**
@@ -850,7 +849,6 @@ model ExternalSaleQuoteLine {
  * sœur à part entière (externalSaleConfirmations/, jamais ajouté dans
  * externalSaleQuotes/service.ts). Artefact feuille, lecture seule, figé une
  * fois pour toutes — aucun statut, aucun cycle décision, jamais recalculé.
- *
  * Indépendante de ExternalSale.quoteId (décision confirmée) : créer cette
  * confirmation ne gate JAMAIS convertExternalSaleQuoteToSale, et
  * inversement — exactement comme ConfirmationDeCommande ne gate jamais
@@ -900,10 +898,10 @@ model ExternalSaleConfirmationLine {
   confirmationId String
   confirmation   ExternalSaleConfirmation @relation(fields: [confirmationId], references: [id], onDelete: Cascade)
   description    String
-  qty            Decimal @db.Decimal(10, 2)
-  unitPrice      Decimal @db.Decimal(12, 2)
-  amount         Decimal @db.Decimal(12, 2) // qty × unitPrice, gelé (sortie de externalSaleInvoiceLines)
-  sortOrder      Int     @default(0)
+  qty            Decimal                  @db.Decimal(10, 2)
+  unitPrice      Decimal                  @db.Decimal(12, 2)
+  amount         Decimal                  @db.Decimal(12, 2) // qty × unitPrice, gelé (sortie de externalSaleInvoiceLines)
+  sortOrder      Int                      @default(0)
 }
 
 /**
@@ -1033,51 +1031,51 @@ model Interruption {
 // ---------------------------------------------------------------------------
 
 model InvoicePlanEntry {
-  id             String        @id @default(uuid())
-  projectId      String?
-  project        Project?      @relation(fields: [projectId], references: [id])
-  rollingId      String?
-  rolling        Rolling?      @relation(fields: [rollingId], references: [id])
-  serviceCallId  String?
-  serviceCall    ServiceCall?  @relation(fields: [serviceCallId], references: [id])
+  id                   String                 @id @default(uuid())
+  projectId            String?
+  project              Project?               @relation(fields: [projectId], references: [id])
+  rollingId            String?
+  rolling              Rolling?               @relation(fields: [rollingId], references: [id])
+  serviceCallId        String?
+  serviceCall          ServiceCall?           @relation(fields: [serviceCallId], references: [id])
   // Vente externe (10 novembre 2026, voir requestExternalSaleInvoice,
   // externalSales/service.ts) — même patron que les 3 FK ci-dessus, un seul
   // jalon à 100 % jamais réparti (pas de computeBillingPlan ici).
-  externalSaleId String?
-  externalSale   ExternalSale? @relation(fields: [externalSaleId], references: [id])
-  label          String
-  pct            Decimal       @db.Decimal(5, 2)
-  amount         Decimal       @db.Decimal(12, 2)
-  status         String        @default("pending") // pending | sent | paid | on_hold (calculé à la lecture par billing.ts)
+  externalSaleId       String?
+  externalSale         ExternalSale?          @relation(fields: [externalSaleId], references: [id])
+  label                String
+  pct                  Decimal                @db.Decimal(5, 2)
+  amount               Decimal                @db.Decimal(12, 2)
+  status               String                 @default("pending") // pending | sent | paid | on_hold (calculé à la lecture par billing.ts)
   // Généré par l'appli (confirmInvoiceRequest, projects/service.ts) depuis
   // le 13 novembre 2026 — plus de dépendance à Sage pour ce numéro (voir
   // CLAUDE.md, refonte facturation/trésorerie). Jamais réutilisé une fois
   // attribué, même après cancelInvoiceRequest ("Annuler") — le compteur
   // Settings.nextInvoiceNumber n'est jamais décrémenté.
-  invoiceNumber  String?
-  dueDate        DateTime?
+  invoiceNumber        String?
+  dueDate              DateTime?
   // tpsAmount/tvqAmount/totalWithTax : gelés au moment de confirmInvoiceRequest
   // (computeInvoiceTax, billing.ts) — jamais recalculés après coup, même
   // principe que TimeEntry.costRate. Null tant que le jalon est pending.
-  tpsAmount      Decimal?      @db.Decimal(12, 2)
-  tvqAmount      Decimal?      @db.Decimal(12, 2)
-  totalWithTax   Decimal?      @db.Decimal(12, 2)
-  note           String? // saisie libre dans la fenêtre de confirmation (RequestInvoiceModal), reportée sur la facture
+  tpsAmount            Decimal?               @db.Decimal(12, 2)
+  tvqAmount            Decimal?               @db.Decimal(12, 2)
+  totalWithTax         Decimal?               @db.Decimal(12, 2)
+  note                 String? // saisie libre dans la fenêtre de confirmation (RequestInvoiceModal), reportée sur la facture
   // Date prévue d'un jalon encore PENDING, fixée manuellement depuis le
   // module Trésorerie (13 novembre 2026) — prioritaire sur la date de
   // livraison prévue du dossier parent (fulfillmentScheduled/scheduledAt)
   // pour placer ce montant dans sa semaine du prévisionnel. Sans effet une
   // fois la facture confirmée (le vrai dueDate prend le relais) — voir
   // setInvoicePlanEntryForecastDate, projects/service.ts.
-  forecastDate   DateTime?     @db.Date
-  paidAmount     Decimal       @default(0) @db.Decimal(12, 2)
-  paidAt         DateTime?
-  isExtra        Boolean       @default(false) // 5e jalon (extra installation / avenant) plutôt qu'un des 4 standards
-  requestedById  String?
-  requestedAt    DateTime?
-  processedById  String?
-  processedAt    DateTime?
-  createdAt      DateTime      @default(now())
+  forecastDate         DateTime?              @db.Date
+  paidAmount           Decimal                @default(0) @db.Decimal(12, 2)
+  paidAt               DateTime?
+  isExtra              Boolean                @default(false) // 5e jalon (extra installation / avenant) plutôt qu'un des 4 standards
+  requestedById        String?
+  requestedAt          DateTime?
+  processedById        String?
+  processedAt          DateTime?
+  createdAt            DateTime               @default(now())
   // Ordre d'affichage explicite (23 août 2026) — les jalons standards d'un
   // même projet/roulement sont créés en un seul createMany, donc partagent
   // souvent le même createdAt à la microseconde près; trier sur createdAt
@@ -1085,12 +1083,12 @@ model InvoicePlanEntry {
   // sauter de position au prochain chargement (rapporté par l'utilisatrice :
   // "l'ordre doit rester fixé"). Peuplé à la création (index dans le plan
   // pour les 4 jalons standards, max+1 pour un extra ajouté après coup).
-  sortOrder      Int           @default(0)
+  sortOrder            Int                    @default(0)
   // Avenants dont la pleine valeur a été ajoutée à CETTE entrée plutôt que
   // dans un document séparé (16 novembre 2026, voir Amendment.
   // targetInvoicePlanEntryId ci-dessous) — jamais le contraire (une entrée
   // n'a elle-même aucun lien direct vers "son" avenant).
-  targetedByAmendments Amendment[] @relation("AmendmentTarget")
+  targetedByAmendments Amendment[]            @relation("AmendmentTarget")
   // Bons de travail facturés par cette entrée (facturation sélective,
   // Chantier D, 16 novembre 2026) — plusieurs BT possibles par entrée
   // (Marie choisit lesquels mettre sur une même facture).
@@ -1100,7 +1098,7 @@ model InvoicePlanEntry {
   // InvoicePlanEntryLine ci-dessous. Vide pour toute facture confirmée
   // AVANT ce chantier (repli sur l'ancien affichage dérivé en direct,
   // jamais retouché).
-  lines          InvoicePlanEntryLine[]
+  lines                InvoicePlanEntryLine[]
 
   @@index([status])
 }
@@ -1378,29 +1376,29 @@ model TimeEntry {
 // ---------------------------------------------------------------------------
 
 model ServiceCall {
-  id                           String     @id @default(uuid())
-  displayId                    String     @unique // format CS-AAAA-NNNN
-  contactId                    String
-  contact                      Contact    @relation(fields: [contactId], references: [id])
+  id                String     @id @default(uuid())
+  displayId         String     @unique // format CS-AAAA-NNNN
+  contactId         String
+  contact           Contact    @relation(fields: [contactId], references: [id])
   // Colonne miroir simple (pas de @relation dessus) quand ce call vient
   // d'une conversion directe depuis une demande client — la relation Prisma
   // gérée vit sur ClientRequest.serviceCallId, même patron que
   // Budget.clientRequestId/ClientRequest.budgetId (voir budgets/service.ts,
   // commentaire d'en-tête) : gardée synchronisée manuellement en service.ts.
-  clientRequestId              String?
+  clientRequestId   String?
   // Call "lié" à un projet (27 août 2026, demande explicite — visites de
   // suivi/garantie) — relation gérée normale, PAS le patron miroir de
   // clientRequestId ci-dessus : plusieurs calls peuvent légitimement viser
   // le même projet (plusieurs visites), donc aucune contrainte unique.
   // Toujours non-facturable (voir sentToAdminAt/sendServiceCallToAdmin,
   // service.ts) — être lié suffit à lui seul, aucun champ séparé pour ça.
-  projectId                    String?
-  project                      Project?   @relation(fields: [projectId], references: [id])
+  projectId         String?
+  project           Project?   @relation(fields: [projectId], references: [id])
   // Call "lié" à un roulement (28 août 2026) — même mécanisme exact que
   // projectId ci-dessus (relation gérée normale, plusieurs calls possibles
   // par roulement, toujours non-facturable une fois lié).
-  rollingId                    String?
-  rolling                      Rolling?   @relation(fields: [rollingId], references: [id])
+  rollingId         String?
+  rolling           Rolling?   @relation(fields: [rollingId], references: [id])
   // Titre court affiché partout (liste, sous-titre du détail, rapports,
   // facturation, dossiers liés du contact) — distinct de request : avant ce
   // champ (27 août 2026), la liste affichait le texte brut de la demande
@@ -1408,19 +1406,19 @@ model ServiceCall {
   // d'un titre. Nullable pour les calls déjà existants au moment de la
   // migration (jamais de valeur devinée pour eux) — voir serviceCallDisplayTitle
   // (serviceCalls/service.ts), qui retombe sur request tant que title est nul.
-  title                        String?
-  request                      String
+  title             String?
+  request           String
   // Snapshot au moment de la demande, comme ClientRequest.address — Contact
   // n'a volontairement pas de champ adresse (carnet simple, voir spec).
-  address                      String?
+  address           String?
   // Plusieurs techniciens possibles sur un même call (confirmé par
   // l'utilisatrice le 19 août 2026 — "ils doivent parfois y aller à deux
   // techniciens") — remplace l'ancien assignedEmployeeId singulier.
-  assignedEmployees            Employee[]
-  createdAt                    DateTime   @default(now())
+  assignedEmployees Employee[]
+  createdAt         DateTime   @default(now())
   // Corbeille — même mécanisme que Project.deletedAt/ClientRequest.deletedAt/
   // Budget.deletedAt (19 août 2026) : Direction seulement (canDeleteServiceCall).
-  deletedAt                    DateTime?
+  deletedAt         DateTime?
 
   invoiceEntries InvoicePlanEntry[]
   bonsDeTravail  BonDeTravail[]
@@ -1442,10 +1440,10 @@ model ServiceCall {
  * BT créé par ServiceCall déjà en production).
  */
 model BonDeTravail {
-  id                           String             @id @default(uuid())
-  displayId                    String             @unique // format BT-AAAA-NNNN, remise à zéro annuelle (settings/sequentialNumbers.ts)
+  id                           String            @id @default(uuid())
+  displayId                    String            @unique // format BT-AAAA-NNNN, remise à zéro annuelle (settings/sequentialNumbers.ts)
   serviceCallId                String
-  serviceCall                  ServiceCall        @relation(fields: [serviceCallId], references: [id])
+  serviceCall                  ServiceCall       @relation(fields: [serviceCallId], references: [id])
   // Qui est réellement allé sur CE déplacement précis — distinct de
   // ServiceCall.assignedEmployees ("qui est censé s'occuper du dossier",
   // voir ce commentaire). Peut être un sous-ensemble ou différer.
@@ -1453,35 +1451,58 @@ model BonDeTravail {
   scheduledAt                  DateTime?
   startAt                      DateTime?
   endAt                        DateTime?
-  kmTraveled                   Decimal?           @db.Decimal(10, 2)
+  kmTraveled                   Decimal?          @db.Decimal(10, 2)
   // Repas en QUANTITÉ, pas un simple drapeau (16 novembre 2026, confirmé
   // par l'utilisatrice après comparaison avec une vraie facture de
   // référence — plusieurs techniciens sur un même BT peuvent chacun
   // réclamer un repas). Montant = tarif du type (Settings) × compteur.
-  mealsBreakfastCount          Int                @default(0)
-  mealsLunchCount              Int                @default(0)
-  mealsDinnerCount             Int                @default(0)
+  mealsBreakfastCount          Int               @default(0)
+  mealsLunchCount              Int               @default(0)
+  mealsDinnerCount             Int               @default(0)
+  // Temps facturable saisi directement sur le BT (2 décembre 2026, demande
+  // explicite) — DÉCORRÉLÉ du punch (TimeEntry) : ne compte jamais dans les
+  // heures/paie de l'employé, sert uniquement à calculer le $ facturé au
+  // client (voir directBillableTimeTotals, business-rules/service-calls.ts).
+  // "HH:MM" en texte simple, jamais un DateTime — ce ne sont que des heures
+  // d'horloge sans date ni fuseau (même piège que les dates-calendrier du
+  // 8 septembre 2026, voir CLAUDE.md). Deux lignes distinctes (transport,
+  // confirmé avec le km déjà existant ; travail sur place, séparé) —
+  // confirmé par l'utilisatrice plutôt qu'une seule plage fusionnée.
+  transportStartTime           String?
+  transportEndTime             String?
+  onsiteStartTime              String?
+  onsiteEndTime                String?
+  // Signé : négatif retire du temps facturable (ex. -30 pour une pause de
+  // 30 minutes non payée chez le client), positif en ajoute. Toujours en
+  // minutes (cohérent avec TimeEntry.roundedMinutes).
+  billableAdjustmentMinutes    Int               @default(0)
+  // UN SEUL choix pour tout le BT (jamais par technicien, confirmé) — même
+  // mécanisme que TimeEntry.techLevelId/rateType pour calculer le $, mais
+  // appliqué au total transport+onsite+ajustement plutôt qu'à un punch.
+  billableTechLevelId          String?
+  billableTechLevel            TechLevel?        @relation(fields: [billableTechLevelId], references: [id])
+  billableRateType             String? // regular | overtime | extra — mêmes valeurs que TimeEntry.rateType
   summary                      String?
-  signatureCaptured            Boolean            @default(false)
+  signatureCaptured            Boolean           @default(false)
   signatureImageUrl            String?
   signatureSignerName          String?
   ownerApprovedById            String?
   ownerApprovedAt              DateTime?
-  partPricingMarginPctOverride Decimal?           @db.Decimal(5, 2)
+  partPricingMarginPctOverride Decimal?          @db.Decimal(5, 2)
   // Facture qui a inclus ce Bon de travail précis — nul tant qu'il n'a pas
   // été sélectionné dans un lot facturé (facturation sélective, voir
   // serviceCalls/service.ts). Une fois posé, ce BT est figé (même principe
   // qu'une facture envoyée partout ailleurs dans l'appli).
   invoicePlanEntryId           String?
-  invoicePlanEntry             InvoicePlanEntry?  @relation(fields: [invoicePlanEntryId], references: [id])
+  invoicePlanEntry             InvoicePlanEntry? @relation(fields: [invoicePlanEntryId], references: [id])
   // Qui a créé ce BT — technicien assigné OU Direction (canCreateBonDeTravail).
   // Nullable : les BT issus de la migration des données réelles (un par
   // ServiceCall déjà en production) n'ont aucun créateur historique connu
   // (jamais enregistré sur l'ancien ServiceCall) — jamais deviné.
-  createdById                   String?
-  createdAt                     DateTime           @default(now())
+  createdById                  String?
+  createdAt                    DateTime          @default(now())
   // Corbeille — même mécanisme que ServiceCall.deletedAt.
-  deletedAt                     DateTime?
+  deletedAt                    DateTime?
 
   parts       ServiceCallPart[]
   photos      ServiceCallPhoto[]
@@ -1743,8 +1764,8 @@ model ExternalSale {
   // FK @unique côté résultat, pas côté source. Null pour une vente créée
   // directement (sans passer par une soumission), ce qui reste et restera
   // toujours possible — voir ExternalSaleQuote ci-dessous.
-  quoteId String?            @unique
-  quote   ExternalSaleQuote? @relation(fields: [quoteId], references: [id])
+  quoteId          String?                @unique
+  quote            ExternalSaleQuote?     @relation(fields: [quoteId], references: [id])
 
   @@index([status])
 }
@@ -1777,29 +1798,29 @@ model Subassembly {
 // ---------------------------------------------------------------------------
 
 model Amendment {
-  id                    String   @id @default(uuid())
-  displayId             String   @unique // format AV-NNN
-  projectId             String
-  project               Project  @relation(fields: [projectId], references: [id])
-  createdById           String
-  createdAt             DateTime @default(now())
-  hoursByCategory       Json
-  marginPct             Decimal  @db.Decimal(5, 2)
-  backupPct             Decimal  @db.Decimal(5, 2)
-  projectBackupRateUsed Decimal  @db.Decimal(10, 2) // taux gelé du projet, jamais celui des Paramètres au moment de l'avenant
-  purchases             Decimal  @default(0) @db.Decimal(12, 2)
-  laborHours            Decimal  @db.Decimal(10, 2)
-  laborCost             Decimal  @db.Decimal(12, 2)
-  backupEligibleHours   Decimal  @db.Decimal(10, 2)
-  backupHours           Decimal  @db.Decimal(10, 2)
-  backupCost            Decimal  @db.Decimal(12, 2)
-  totalCost             Decimal  @db.Decimal(12, 2)
-  sale                  Decimal  @db.Decimal(12, 2)
+  id                       String            @id @default(uuid())
+  displayId                String            @unique // format AV-NNN
+  projectId                String
+  project                  Project           @relation(fields: [projectId], references: [id])
+  createdById              String
+  createdAt                DateTime          @default(now())
+  hoursByCategory          Json
+  marginPct                Decimal           @db.Decimal(5, 2)
+  backupPct                Decimal           @db.Decimal(5, 2)
+  projectBackupRateUsed    Decimal           @db.Decimal(10, 2) // taux gelé du projet, jamais celui des Paramètres au moment de l'avenant
+  purchases                Decimal           @default(0) @db.Decimal(12, 2)
+  laborHours               Decimal           @db.Decimal(10, 2)
+  laborCost                Decimal           @db.Decimal(12, 2)
+  backupEligibleHours      Decimal           @db.Decimal(10, 2)
+  backupHours              Decimal           @db.Decimal(10, 2)
+  backupCost               Decimal           @db.Decimal(12, 2)
+  totalCost                Decimal           @db.Decimal(12, 2)
+  sale                     Decimal           @db.Decimal(12, 2)
   // Document séparé historique (5e jalon isExtra) — repli UNIQUEMENT quand
   // aucun jalon standard pending n'existe pour absorber l'avenant (voir
   // targetInvoicePlanEntryId ci-dessous, cas normal depuis le 16 novembre
   // 2026). Un avenant donné n'a jamais les deux à la fois.
-  invoiceRequestId      String?
+  invoiceRequestId         String?
   // Jalon standard dont le montant plein (jamais réduit par son %) absorbe
   // cet avenant — choisi automatiquement à la création (dernier jalon
   // standard pas encore envoyé, selectAmendmentTargetInvoiceEntry,
@@ -1809,7 +1830,7 @@ model Amendment {
   // zéro les avenants précédents — voir magical-finding-fog.md.
   targetInvoicePlanEntryId String?
   targetInvoicePlanEntry   InvoicePlanEntry? @relation("AmendmentTarget", fields: [targetInvoicePlanEntryId], references: [id])
-  description           String? // description des ajouts, facultative (demandée par l'utilisatrice le 24 août 2026)
+  description              String? // description des ajouts, facultative (demandée par l'utilisatrice le 24 août 2026)
 
   tasks ProjectTask[]
 }
@@ -1953,33 +1974,33 @@ model AuditLogEntry {
 
 /// Singleton (une seule ligne).
 model Settings {
-  id                           String   @id @default(uuid())
-  mileageRate                  Decimal  @default(0) @db.Decimal(10, 4)
-  breakfastRate                Decimal  @default(0) @db.Decimal(10, 2)
-  lunchRate                    Decimal  @default(0) @db.Decimal(10, 2)
-  dinnerRate                   Decimal  @default(0) @db.Decimal(10, 2)
+  id                                 String   @id @default(uuid())
+  mileageRate                        Decimal  @default(0) @db.Decimal(10, 4)
+  breakfastRate                      Decimal  @default(0) @db.Decimal(10, 2)
+  lunchRate                          Decimal  @default(0) @db.Decimal(10, 2)
+  dinnerRate                         Decimal  @default(0) @db.Decimal(10, 2)
   // Stocké mais jamais automatiquement additionné nulle part (aucun
   // indicateur "call urgent" n'existe sur ServiceCall) — seule la valeur du
   // taux est gérée ici pour l'instant, confirmé le 20 août 2026 : appliquer
   // ce frais reste une décision manuelle de Direction, pas une règle
   // automatique à deviner.
-  urgencyFee                   Decimal  @default(0) @db.Decimal(10, 2)
-  defaultBillingSplit          Json // voir billing.ts DEFAULT_BILLING_SPLIT — lu par convertBudgetToProject/updateProjectPlanning (projects/service.ts)
+  urgencyFee                         Decimal  @default(0) @db.Decimal(10, 2)
+  defaultBillingSplit                Json // voir billing.ts DEFAULT_BILLING_SPLIT — lu par convertBudgetToProject/updateProjectPlanning (projects/service.ts)
   // Numéro de projet : nombre brut, jamais de préfixe ni de zéros devant
   // (confirmé le 17 août 2026 — contrairement à BG-AAAA-NNNN, DA-AAAA-NNNNN,
   // etc.). Modifiable à la conversion pour reprendre les numéros hérités de
   // l'ancien système (ex. 2267) — voir getNextProjectNumber/
   // convertBudgetToProject, projects/service.ts : toujours mis à jour au
   // maximum utilisé, jamais simplement incrémenté à l'aveugle.
-  nextProjectNumber            Int      @default(1)
-  nextPurchaseRequestNumber    Int      @default(1) // format DA-AAAA-NNNNN (5 chiffres, confirmé le 14 août 2026)
+  nextProjectNumber                  Int      @default(1)
+  nextPurchaseRequestNumber          Int      @default(1) // format DA-AAAA-NNNNN (5 chiffres, confirmé le 14 août 2026)
   // Année d'affaires (heure de l'Est/Québec, pas le fuseau du serveur) à
   // laquelle nextPurchaseRequestNumber ci-dessus s'applique — confirmé le
   // 14 août 2026 : remise à zéro automatique de la séquence chaque nouvelle
   // année, à la frontière réelle du 31 décembre 23h59 heure du Québec, pas
   // minuit UTC. Voir resolveNextPurchaseRequestNumber, purchases/service.ts.
-  purchaseRequestNumberYear    Int      @default(2026)
-  nextClientRequestNumber      Int      @default(1) // format DC-AAAA-NNNN
+  purchaseRequestNumberYear          Int      @default(2026)
+  nextClientRequestNumber            Int      @default(1) // format DC-AAAA-NNNN
   // Remise à zéro annuelle ajoutée le 8 septembre 2026 — même mécanisme que
   // purchaseRequestNumberYear ci-dessus, généralisé dans
   // resolveSequentialNumber (settings/sequentialNumbers.ts). AVANT cette
@@ -1988,64 +2009,64 @@ model Settings {
   // confirmé et corrigé sur demande explicite de l'utilisatrice, voir
   // CLAUDE.md. Comportement inchangé pour le reste de 2026 (le compteur
   // continue où il en est), reset visible seulement au 1er janvier 2027.
-  clientRequestNumberYear      Int      @default(2026)
-  nextBudgetNumber             Int      @default(1) // format BG-AAAA-NNNN
-  budgetNumberYear             Int      @default(2026) // voir clientRequestNumberYear ci-dessus, même correctif du 8 septembre 2026
-  nextDeliveryNumber           Int      @default(1) // format BL-AAAA-NNNN
-  deliveryNumberYear           Int      @default(2026) // voir clientRequestNumberYear ci-dessus, même correctif du 8 septembre 2026
-  nextServiceCallNumber        Int      @default(1) // format CS-AAAA-NNNN
-  serviceCallNumberYear        Int      @default(2026) // voir clientRequestNumberYear ci-dessus, même correctif du 8 septembre 2026
-  nextRollingNumber            Int      @default(1) // format RL-AAAA-NNNN
-  rollingNumberYear            Int      @default(2026) // voir clientRequestNumberYear ci-dessus, même correctif du 8 septembre 2026
-  nextAmendmentNumber          Int      @default(1) // format AV-NNN — pas d'année (Amendment.displayId, voir amendments/service.ts)
+  clientRequestNumberYear            Int      @default(2026)
+  nextBudgetNumber                   Int      @default(1) // format BG-AAAA-NNNN
+  budgetNumberYear                   Int      @default(2026) // voir clientRequestNumberYear ci-dessus, même correctif du 8 septembre 2026
+  nextDeliveryNumber                 Int      @default(1) // format BL-AAAA-NNNN
+  deliveryNumberYear                 Int      @default(2026) // voir clientRequestNumberYear ci-dessus, même correctif du 8 septembre 2026
+  nextServiceCallNumber              Int      @default(1) // format CS-AAAA-NNNN
+  serviceCallNumberYear              Int      @default(2026) // voir clientRequestNumberYear ci-dessus, même correctif du 8 septembre 2026
+  nextRollingNumber                  Int      @default(1) // format RL-AAAA-NNNN
+  rollingNumberYear                  Int      @default(2026) // voir clientRequestNumberYear ci-dessus, même correctif du 8 septembre 2026
+  nextAmendmentNumber                Int      @default(1) // format AV-NNN — pas d'année (Amendment.displayId, voir amendments/service.ts)
   // Vente externe (nouveau module, 8 septembre 2026) — VE-AAAA-NNNN, remise
   // à zéro annuelle dès le départ (même mécanisme que ci-dessus), jamais le
   // format 5 chiffres perpétuel des Achats (DA-).
-  nextExternalSaleNumber       Int      @default(1)
-  externalSaleNumberYear       Int      @default(2026)
-  externalSaleDefaultMarginPct Decimal  @default(20) @db.Decimal(5, 2) // même patron que servicePartsDefaultMarginPct ci-dessous — pré-rempli à la création, modifiable
-  servicePartsDefaultMarginPct Decimal  @default(20) @db.Decimal(5, 2)
+  nextExternalSaleNumber             Int      @default(1)
+  externalSaleNumberYear             Int      @default(2026)
+  externalSaleDefaultMarginPct       Decimal  @default(20) @db.Decimal(5, 2) // même patron que servicePartsDefaultMarginPct ci-dessous — pré-rempli à la création, modifiable
+  servicePartsDefaultMarginPct       Decimal  @default(20) @db.Decimal(5, 2)
   // Soumission de Vente externe (23 novembre 2026) — DV-AAAA-NNNN, remise à
   // zéro annuelle dès le départ, même mécanisme que externalSaleNumberYear.
   // Compteur propre, jamais partagé avec nextSoumissionNumber (Soumission
   // Budget→Projet/Roulement — mécanisme technique distinct, voir
   // ExternalSaleQuote).
-  nextExternalSaleQuoteNumber  Int      @default(1)
-  externalSaleQuoteNumberYear  Int      @default(2026)
+  nextExternalSaleQuoteNumber        Int      @default(1)
+  externalSaleQuoteNumberYear        Int      @default(2026)
   // Confirmation de commande VE (25 novembre 2026) — CE-AAAA-NNNN, propre
   // compteur annuel, jamais partagé avec nextConfirmationNumber (CC-,
   // Projet/Roulement) ni nextExternalSaleQuoteNumber (DV-) ci-dessus.
-  nextExternalSaleConfirmationNumber Int @default(1)
-  externalSaleConfirmationNumberYear Int @default(2026)
+  nextExternalSaleConfirmationNumber Int      @default(1)
+  externalSaleConfirmationNumberYear Int      @default(2026)
   // SEAO (nouveau module, 16 septembre 2026) — AO-AAAA-NNNN, remise à zéro
   // annuelle dès le départ, même mécanisme que externalSaleNumberYear.
-  nextSeaoNumber               Int      @default(1)
-  seaoNumberYear               Int      @default(2026)
-  seaoDefaultMarginPct         Decimal  @default(20) @db.Decimal(5, 2)
+  nextSeaoNumber                     Int      @default(1)
+  seaoNumberYear                     Int      @default(2026)
+  seaoDefaultMarginPct               Decimal  @default(20) @db.Decimal(5, 2)
   // Facturation générée par l'appli (13 novembre 2026, refonte — voir
   // CLAUDE.md) — FA-AAAA-NNNN, remise à zéro annuelle dès le départ, même
   // mécanisme que externalSaleNumberYear ci-dessus. Jamais décrémenté par
   // cancelInvoiceRequest ("Annuler") — un numéro annulé reste brûlé.
-  nextInvoiceNumber            Int      @default(1)
-  invoiceNumberYear            Int      @default(2026)
+  nextInvoiceNumber                  Int      @default(1)
+  invoiceNumberYear                  Int      @default(2026)
   // Soumissions (nouveau module, 13 novembre 2026) — SO-AAAA-NNNN, remise à
   // zéro annuelle dès le départ, même mécanisme que externalSaleNumberYear.
-  nextSoumissionNumber         Int      @default(1)
-  soumissionNumberYear         Int      @default(2026)
+  nextSoumissionNumber               Int      @default(1)
+  soumissionNumberYear               Int      @default(2026)
   // Confirmation de commande (Partie 2, 15 novembre 2026) — CC-AAAA-NNNN,
   // même mécanisme que ci-dessus.
-  nextConfirmationNumber       Int      @default(1)
-  confirmationNumberYear       Int      @default(2026)
+  nextConfirmationNumber             Int      @default(1)
+  confirmationNumberYear             Int      @default(2026)
   // Bons de travail (Chantier D, refonte Call de service — 16 novembre
   // 2026) — BT-AAAA-NNNN, même mécanisme que ci-dessus. Aussi utilisé par
   // le script de migration des données réelles (un BT par ServiceCall déjà
   // en production).
-  nextBonDeTravailNumber       Int      @default(1)
-  bonDeTravailNumberYear       Int      @default(2026)
+  nextBonDeTravailNumber             Int      @default(1)
+  bonDeTravailNumberYear             Int      @default(2026)
   // TPS/TVQ séparées (confirmé) — Decimal(6,3), pas (5,2) comme les autres
   // %, pour ne jamais arrondir silencieusement 9.975 à 9.98.
-  tpsRatePct                   Decimal  @default(5.000) @db.Decimal(6, 3)
-  tvqRatePct                   Decimal  @default(9.975) @db.Decimal(6, 3)
+  tpsRatePct                         Decimal  @default(5.000) @db.Decimal(6, 3)
+  tvqRatePct                         Decimal  @default(9.975) @db.Decimal(6, 3)
   // Identité de l'entreprise pour l'en-tête des documents client (Soumission/
   // Confirmation de commande/Facture — 13 novembre 2026) — AUCUNE valeur par
   // défaut, jamais devinée : vide tant que Marie ne les a pas saisies elle-
@@ -2053,32 +2074,32 @@ model Settings {
   // était codé en dur dans chaque vue d'export existante, sans adresse ni
   // numéros d'inscription TPS/TVQ (requis légalement sur un document client
   // québécois) — jamais configurable nulle part.
-  companyLegalName             String?
-  companyAddress               String?
-  companyPhone                 String?
-  companyEmail                 String?
-  companyWebsite               String?
+  companyLegalName                   String?
+  companyAddress                     String?
+  companyPhone                       String?
+  companyEmail                       String?
+  companyWebsite                     String?
   // No d'entreprise (NEQ) — distinct des numéros d'inscription TPS/TVQ
   // ci-dessous, les trois apparaissent séparément sur un document client
   // réel (confirmé le 14 novembre 2026, vérifié sur 3 vraies soumissions).
-  companyBusinessNumber        String?
-  companyTpsNumber             String?
-  companyTvqNumber             String?
+  companyBusinessNumber              String?
+  companyTpsNumber                   String?
+  companyTvqNumber                   String?
   // Note légale standard (ex. heures supplémentaires/matériel additionnel
   // facturés en sus) — identique sur les vraies soumissions de Marie,
   // modifiable ici, PRÉ-REMPLIE automatiquement à la composition d'une
   // nouvelle Soumission (PrepareSoumissionModal.tsx, jamais imposée —
   // modifiable au cas par cas sur chaque soumission après coup).
-  soumissionDefaultNote         String?
-  punchRoundingMinutes         Int      @default(15)
+  soumissionDefaultNote              String?
+  punchRoundingMinutes               Int      @default(15)
   // Seuils du voyant de marge réelle (statut financier) — confirmé le 17
   // août 2026 : s'appliquent à projets, roulements et calls (recalculé à la
   // lecture à chaque punch/achat, jamais un champ figé sur l'entité).
   // marge >= marginConformeThreshold → Conforme; entre les deux → À risque;
   // < marginAtRiskThreshold → Critique. Modifiable par Direction seulement.
-  marginConformeThreshold      Decimal  @default(30) @db.Decimal(5, 2)
-  marginAtRiskThreshold        Decimal  @default(25) @db.Decimal(5, 2)
-  updatedAt                    DateTime @updatedAt
+  marginConformeThreshold            Decimal  @default(30) @db.Decimal(5, 2)
+  marginAtRiskThreshold              Decimal  @default(25) @db.Decimal(5, 2)
+  updatedAt                          DateTime @updatedAt
 }
 
 model PdfTemplate {
@@ -2388,8 +2409,8 @@ model TreasurySettings {
 }
 
 model RecurringExpense {
-  id      String @id @default(uuid())
-  label   String
+  id            String                     @id @default(uuid())
+  label         String
   // Fréquence confirmée le 13 novembre 2026 (besoin réel : les salaires sont
   // hebdomadaires, pas mensuels) — "monthly" | "weekly". dayOfMonth
   // (1-31, clampé au dernier jour du mois) utilisé seulement si "monthly" ;
@@ -2402,10 +2423,10 @@ model RecurringExpense {
   // récurrente est une sortie de fonds") — jamais de convention de signe ici,
   // contrairement aux Achats réels ou aux entrées ponctuelles de ce module.
   // La soustraction se fait dans resolveRecurringOccurrences (business-rules).
-  defaultAmount Decimal                     @db.Decimal(12, 2)
-  active        Boolean                     @default(true)
+  defaultAmount Decimal                    @db.Decimal(12, 2)
+  active        Boolean                    @default(true)
   deletedAt     DateTime?
-  createdAt     DateTime                    @default(now())
+  createdAt     DateTime                   @default(now())
   overrides     RecurringExpenseOverride[]
 }
 

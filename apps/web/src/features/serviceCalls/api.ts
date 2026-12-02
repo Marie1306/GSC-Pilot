@@ -100,6 +100,9 @@ export interface ServiceCallTotalsDto {
   partsCost?: number;
   partsSale?: number;
   expenses?: number;
+  // Temps facturable direct (2 décembre 2026) — décorrélé du punch, voir BonDeTravailDetailDto.
+  directBillableMinutes?: number;
+  directBillableSale?: number;
   totalCost?: number;
   totalSale?: number;
 }
@@ -189,6 +192,16 @@ export interface BonDeTravailDetailDto {
   mealsBreakfastCount: number;
   mealsLunchCount: number;
   mealsDinnerCount: number;
+  // Temps facturable direct (2 décembre 2026) — décorrélé du punch (voir
+  // CLAUDE.md) : ne compte jamais dans timeEntries ci-dessous, "HH:MM" en
+  // texte simple, jamais un vrai Date/fuseau.
+  transportStartTime: string | null;
+  transportEndTime: string | null;
+  onsiteStartTime: string | null;
+  onsiteEndTime: string | null;
+  billableAdjustmentMinutes: number;
+  billableTechLevelId: string | null;
+  billableRateType: string | null;
   summary: string | null;
   signatureCaptured: boolean;
   signatureImageUrl: string | null;
@@ -216,6 +229,13 @@ export interface UpdateBonDeTravailInput {
   mealsLunchCount?: number;
   mealsDinnerCount?: number;
   summary?: string | null;
+  transportStartTime?: string | null;
+  transportEndTime?: string | null;
+  onsiteStartTime?: string | null;
+  onsiteEndTime?: string | null;
+  billableAdjustmentMinutes?: number;
+  billableTechLevelId?: string | null;
+  billableRateType?: string | null;
 }
 
 export function updateBonDeTravail(id: string, patch: UpdateBonDeTravailInput): Promise<void> {

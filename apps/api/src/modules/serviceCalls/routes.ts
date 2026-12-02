@@ -166,6 +166,11 @@ serviceCallsRouter.get(
   },
 );
 
+// "HH:MM", 00-23:00-59 — même validat que l'input type="time" du navigateur.
+const clockTimeSchema = z
+  .string()
+  .regex(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/, "Heure invalide — format HH:MM attendu.")
+  .nullable();
 const updateBonDeTravailSchema = z.object({
   assignedEmployeeIds: z.array(z.uuid()).optional(),
   scheduledAt: z.string().nullable().optional(),
@@ -174,6 +179,14 @@ const updateBonDeTravailSchema = z.object({
   mealsLunchCount: z.number().int().nonnegative().optional(),
   mealsDinnerCount: z.number().int().nonnegative().optional(),
   summary: z.string().nullable().optional(),
+  // Temps facturable direct (2 décembre 2026) — décorrélé du punch, voir serviceCalls/service.ts.
+  transportStartTime: clockTimeSchema.optional(),
+  transportEndTime: clockTimeSchema.optional(),
+  onsiteStartTime: clockTimeSchema.optional(),
+  onsiteEndTime: clockTimeSchema.optional(),
+  billableAdjustmentMinutes: z.number().int().optional(),
+  billableTechLevelId: z.uuid().nullable().optional(),
+  billableRateType: z.enum(["regular", "overtime", "extra"]).nullable().optional(),
 });
 serviceCallsRouter.patch(
   "/service-calls/bons-travail/:id",

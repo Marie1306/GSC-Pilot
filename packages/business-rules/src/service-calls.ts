@@ -113,3 +113,62 @@ export function serviceCallExpenseTotal(kmTraveled: number | null | undefined, m
     Number(meals.mealsDinnerCount || 0) * Number(rates.dinnerRate || 0);
   return round2(kmCost + mealsCost);
 }
+
+/**
+ * Temps facturable saisi directement sur le Bon de travail (2 décembre
+ * 2026) — DÉCORRÉLÉ du punch (TimeEntry) : jamais de coût (paie), jamais un
+ * Date/fuseau (voir le bogue des dates-calendrier, CLAUDE.md) — "HH:MM" en
+ * texte simple, comparé seulement entre elles, jamais construit en Date.
+ */
+function parseClockMinutes(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const match = /^([01]?[0-9]|2[0-3]):([0-5][0-9])$/.exec(value);
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+/** Minutes entre deux heures d'horloge "HH:MM" — null si l'une des deux est absente/invalide, jamais négatif (fin avant début → 0). */
+export function clockRangeMinutes(start: string | null | undefined, end: string | null | undefined): number | null {
+  const startMinutes = parseClockMinutes(start);
+  const endMinutes = parseClockMinutes(end);
+  if (startMinutes === null || endMinutes === null) return null;
+  return Math.max(0, endMinutes - startMinutes);
+}
+
+export interface DirectBillableTimeInput {
+  transportStartTime?: string | null;
+  transportEndTime?: string | null;
+  onsiteStartTime?: string | null;
+  onsiteEndTime?: string | null;
+  // Signé : négatif retire du temps facturable (ex. pause non payée), positif en ajoute.
+  adjustmentMinutes?: number | null;
+  techLevelId?: string | null;
+  rateType?: ServiceRateType | null;
+}
+
+export interface DirectBillableTimeTotals {
+  minutes: number;
+  hours: number;
+  sale: number;
+}
+
+/**
+ * Transport + travail sur place (deux plages "HH:MM" distinctes, confirmé
+ * par l'utilisatrice plutôt qu'une seule plage fusionnée) + ajustement
+ * signé, jamais sous zéro une fois combinés. Le $ utilise la MÊME classe/
+ * taux pour tout le BT (jamais par technicien, confirmé) — aucun coût
+ * calculé ici, contrairement à serviceCallLaborTotals : ce temps ne touche
+ * jamais la paie.
+ */
+export function directBillableTimeTotals(
+  input: DirectBillableTimeInput,
+  techLevelsById: Record<string, TechLevelRatesLike>,
+): DirectBillableTimeTotals {
+  const transportMinutes = clockRangeMinutes(input.transportStartTime, input.transportEndTime) ?? 0;
+  const onsiteMinutes = clockRangeMinutes(input.onsiteStartTime, input.onsiteEndTime) ?? 0;
+  const minutes = Math.max(0, transportMinutes + onsiteMinutes + Number(input.adjustmentMinutes || 0));
+  const hours = minutes / 60;
+  const techLevel = input.techLevelId ? techLevelsById[input.techLevelId] : undefined;
+  const sale = techLevel && input.rateType ? hours * rateForType(techLevel, input.rateType) : 0;
+  return { minutes, hours: round2(hours), sale: round2(sale) };
+}
