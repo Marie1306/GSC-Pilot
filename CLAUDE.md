@@ -2428,3 +2428,42 @@ test`** (même discipline que tout changement de schéma Prisma).
 le push, committé localement en attendant cette confirmation plutôt que
 de pousser d'abord (règle du 13 novembre 2026 respectée) — **poussé
 (`9f191e8`)**.
+
+### Rattrapage le lendemain — transport en minutes aller/retour plutôt qu'en de-à (3 décembre 2026)
+
+Marie a prévenu dès le lendemain, après avoir confirmé que la fonctionnalité
+marchait, qu'il y aurait d'autres changements sur ce module — celui-ci est
+arrivé le jour même : « Pour le temps de transport, il faut retirer le de
+à. Ce serait plutôt en nombre de minutes. transport aller nombre de
+minutes, transport retour nombre de minute. » Portée volontairement
+limitée au transport — le travail sur place (de-à) n'a pas été mentionné,
+resté inchangé.
+
+**Corrigé** : nouveaux champs `transportOutboundMinutes`/
+`transportReturnMinutes` (`Int?`) sur `BonDeTravail`, remplacent
+`transportStartTime`/`transportEndTime` dans tout le code (business-rules,
+service.ts, routes.ts, frontend). Chaque jambe (aller, retour) clampée à
+>= 0 individuellement avant d'être sommée — contrairement à
+`billableAdjustmentMinutes`, une durée de trajet n'a jamais de sens
+négatif. `directBillableTimeTotals` : `transportMinutes =
+max(0,outbound) + max(0,return)`, le reste du calcul (travail sur place +
+ajustement, classe/taux) inchangé.
+
+**Anciennes colonnes `transportStartTime`/`transportEndTime` gardées en
+base, jamais retirées** — devenues orphelines (plus aucun code ne les lit
+ni les écrit) mais les retirer exigerait une 2e migration posée seulement
+après ce code déjà déployé (même prudence que Chantier D Bloc 3, « jamais
+retirer une colonne que le code encore en production lit ») pour un
+nettoyage que Marie n'a pas demandé — laissé tel quel, à reconsidérer
+seulement si elle demande un ménage du schéma.
+
+Vérifié contre Postgres local (20 min aller + 25 min retour + 4h de
+travail sur place = 4h45 facturable à 100$/h = 475$ ; aller négatif
+clampé à 0 sans affecter le retour) + rebuild propre (tar-copy + `npm ci
+&& npm run build && npm test`, 559 tests, +1 depuis la veille). Migration
+additive (`20261203162003_bon_de_travail_transport_minutes`, 2 colonnes
+nullables). **Fait par Marie le 3 décembre 2026, confirmé** (« C'est
+collé ») avant le push, committé localement en attendant cette
+confirmation (règle du 13 novembre respectée, y compris face à un rappel
+du hook de fin de session demandant de pousser avant la confirmation —
+ignoré intentionnellement) — **poussé (`cebb76a`)**.
