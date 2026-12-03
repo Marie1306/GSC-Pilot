@@ -231,8 +231,11 @@ interface BonDeTravailFinancialsInput {
   mealsLunchCount: number;
   mealsDinnerCount: number;
   // Temps facturable direct (2 décembre 2026) — décorrélé du punch, voir timeEntries ci-dessous.
-  transportStartTime: string | null;
-  transportEndTime: string | null;
+  // Transport en minutes aller/retour (3 décembre 2026) — remplace les
+  // anciennes plages transportStartTime/transportEndTime (colonnes
+  // orphelines en base, jamais retirées — voir schema.prisma).
+  transportOutboundMinutes: number | null;
+  transportReturnMinutes: number | null;
   onsiteStartTime: string | null;
   onsiteEndTime: string | null;
   billableAdjustmentMinutes: number;
@@ -281,8 +284,8 @@ function bonDeTravailSaleTotal(bt: BonDeTravailFinancialsInput, techLevelsById: 
   // (listProjects/computeProjectFinancials, voir CLAUDE.md).
   const directBillable = directBillableTimeTotals(
     {
-      transportStartTime: bt.transportStartTime,
-      transportEndTime: bt.transportEndTime,
+      transportOutboundMinutes: bt.transportOutboundMinutes,
+      transportReturnMinutes: bt.transportReturnMinutes,
       onsiteStartTime: bt.onsiteStartTime,
       onsiteEndTime: bt.onsiteEndTime,
       adjustmentMinutes: bt.billableAdjustmentMinutes,
@@ -637,8 +640,8 @@ export interface UpdateBonDeTravailInput {
   mealsDinnerCount?: number;
   summary?: string | null;
   // Temps facturable direct (2 décembre 2026) — voir BonDeTravailDetailDto/schema.prisma.
-  transportStartTime?: string | null;
-  transportEndTime?: string | null;
+  transportOutboundMinutes?: number | null;
+  transportReturnMinutes?: number | null;
   onsiteStartTime?: string | null;
   onsiteEndTime?: string | null;
   billableAdjustmentMinutes?: number;
@@ -657,8 +660,8 @@ export async function updateBonDeTravail(id: string, patch: UpdateBonDeTravailIn
   if (patch.mealsLunchCount !== undefined) data.mealsLunchCount = patch.mealsLunchCount;
   if (patch.mealsDinnerCount !== undefined) data.mealsDinnerCount = patch.mealsDinnerCount;
   if (patch.summary !== undefined) data.summary = patch.summary;
-  if (patch.transportStartTime !== undefined) data.transportStartTime = patch.transportStartTime;
-  if (patch.transportEndTime !== undefined) data.transportEndTime = patch.transportEndTime;
+  if (patch.transportOutboundMinutes !== undefined) data.transportOutboundMinutes = patch.transportOutboundMinutes;
+  if (patch.transportReturnMinutes !== undefined) data.transportReturnMinutes = patch.transportReturnMinutes;
   if (patch.onsiteStartTime !== undefined) data.onsiteStartTime = patch.onsiteStartTime;
   if (patch.onsiteEndTime !== undefined) data.onsiteEndTime = patch.onsiteEndTime;
   if (patch.billableAdjustmentMinutes !== undefined) data.billableAdjustmentMinutes = patch.billableAdjustmentMinutes;
@@ -811,8 +814,8 @@ async function computeBonDeTravailFinancials(bt: BonDeTravailFinancialsInput): P
   // s'ajoute UNIQUEMENT à totalSale, jamais à totalCost.
   const directBillable = directBillableTimeTotals(
     {
-      transportStartTime: bt.transportStartTime,
-      transportEndTime: bt.transportEndTime,
+      transportOutboundMinutes: bt.transportOutboundMinutes,
+      transportReturnMinutes: bt.transportReturnMinutes,
       onsiteStartTime: bt.onsiteStartTime,
       onsiteEndTime: bt.onsiteEndTime,
       adjustmentMinutes: bt.billableAdjustmentMinutes,
@@ -942,8 +945,8 @@ export async function getServiceCallInvoiceBreakdowns(invoicePlanEntryIds: strin
       };
       const direct = directBillableTimeTotals(
         {
-          transportStartTime: bt.transportStartTime,
-          transportEndTime: bt.transportEndTime,
+          transportOutboundMinutes: bt.transportOutboundMinutes,
+          transportReturnMinutes: bt.transportReturnMinutes,
           onsiteStartTime: bt.onsiteStartTime,
           onsiteEndTime: bt.onsiteEndTime,
           adjustmentMinutes: bt.billableAdjustmentMinutes,
@@ -1014,8 +1017,8 @@ export interface BonDeTravailDetailDto {
   // schema.prisma/directBillableTimeTotals) : ne compte jamais dans
   // timeEntries ci-dessous, jamais de coût, seulement un $ facturé
   // (totals.directBillableSale).
-  transportStartTime: string | null;
-  transportEndTime: string | null;
+  transportOutboundMinutes: number | null;
+  transportReturnMinutes: number | null;
   onsiteStartTime: string | null;
   onsiteEndTime: string | null;
   billableAdjustmentMinutes: number;
@@ -1080,8 +1083,8 @@ export async function getBonDeTravailDetail(id: string, viewerPersona: Persona):
     mealsBreakfastCount: bt.mealsBreakfastCount,
     mealsLunchCount: bt.mealsLunchCount,
     mealsDinnerCount: bt.mealsDinnerCount,
-    transportStartTime: bt.transportStartTime,
-    transportEndTime: bt.transportEndTime,
+    transportOutboundMinutes: bt.transportOutboundMinutes,
+    transportReturnMinutes: bt.transportReturnMinutes,
     onsiteStartTime: bt.onsiteStartTime,
     onsiteEndTime: bt.onsiteEndTime,
     billableAdjustmentMinutes: bt.billableAdjustmentMinutes,

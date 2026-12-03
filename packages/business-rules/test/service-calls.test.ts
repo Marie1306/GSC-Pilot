@@ -69,14 +69,19 @@ describe("Minutes entre deux heures d'horloge (clockRangeMinutes)", () => {
 describe("Temps facturable direct d'un Bon de travail (2 décembre 2026) — décorrélé du punch", () => {
   const techLevelsById = { tl1: senior };
 
-  it("transport + travail sur place, classe régulière", () => {
+  it("transport (aller + retour, en minutes) + travail sur place, classe régulière", () => {
     const totals = directBillableTimeTotals(
-      { transportStartTime: "07:00", transportEndTime: "08:00", onsiteStartTime: "08:00", onsiteEndTime: "12:00", techLevelId: "tl1", rateType: "regular" },
+      { transportOutboundMinutes: 30, transportReturnMinutes: 30, onsiteStartTime: "08:00", onsiteEndTime: "12:00", techLevelId: "tl1", rateType: "regular" },
       techLevelsById,
     );
-    expect(totals.minutes).toBe(300); // 1h transport + 4h travail
+    expect(totals.minutes).toBe(300); // 30min aller + 30min retour + 4h travail
     expect(totals.hours).toBe(5);
     expect(totals.sale).toBeCloseTo(5 * 128.12, 2);
+  });
+
+  it("transport aller/retour négatif — chaque jambe clampée à 0 individuellement", () => {
+    const totals = directBillableTimeTotals({ transportOutboundMinutes: -10, transportReturnMinutes: 20 }, techLevelsById);
+    expect(totals.minutes).toBe(20); // -10 → 0, jamais soustrait du retour
   });
 
   it("ajustement négatif retire du temps (pause non payée)", () => {

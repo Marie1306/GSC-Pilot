@@ -193,10 +193,11 @@ export interface BonDeTravailDetailDto {
   mealsLunchCount: number;
   mealsDinnerCount: number;
   // Temps facturable direct (2 décembre 2026) — décorrélé du punch (voir
-  // CLAUDE.md) : ne compte jamais dans timeEntries ci-dessous, "HH:MM" en
-  // texte simple, jamais un vrai Date/fuseau.
-  transportStartTime: string | null;
-  transportEndTime: string | null;
+  // CLAUDE.md) : ne compte jamais dans timeEntries ci-dessous. Transport en
+  // minutes aller/retour (3 décembre 2026) ; travail sur place reste
+  // "HH:MM" en texte simple, jamais un vrai Date/fuseau.
+  transportOutboundMinutes: number | null;
+  transportReturnMinutes: number | null;
   onsiteStartTime: string | null;
   onsiteEndTime: string | null;
   billableAdjustmentMinutes: number;
@@ -229,8 +230,8 @@ export interface UpdateBonDeTravailInput {
   mealsLunchCount?: number;
   mealsDinnerCount?: number;
   summary?: string | null;
-  transportStartTime?: string | null;
-  transportEndTime?: string | null;
+  transportOutboundMinutes?: number | null;
+  transportReturnMinutes?: number | null;
   onsiteStartTime?: string | null;
   onsiteEndTime?: string | null;
   billableAdjustmentMinutes?: number;

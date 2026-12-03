@@ -180,8 +180,11 @@ const updateBonDeTravailSchema = z.object({
   mealsDinnerCount: z.number().int().nonnegative().optional(),
   summary: z.string().nullable().optional(),
   // Temps facturable direct (2 décembre 2026) — décorrélé du punch, voir serviceCalls/service.ts.
-  transportStartTime: clockTimeSchema.optional(),
-  transportEndTime: clockTimeSchema.optional(),
+  // Transport en minutes aller/retour (3 décembre 2026) — remplace les
+  // anciennes plages de-à ; toujours >= 0, jamais de sens négatif pour une
+  // durée de trajet (contrairement à billableAdjustmentMinutes plus bas).
+  transportOutboundMinutes: z.number().int().nonnegative().nullable().optional(),
+  transportReturnMinutes: z.number().int().nonnegative().nullable().optional(),
   onsiteStartTime: clockTimeSchema.optional(),
   onsiteEndTime: clockTimeSchema.optional(),
   billableAdjustmentMinutes: z.number().int().optional(),

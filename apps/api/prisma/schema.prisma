@@ -1468,10 +1468,27 @@ model BonDeTravail {
   // 8 septembre 2026, voir CLAUDE.md). Deux lignes distinctes (transport,
   // confirmé avec le km déjà existant ; travail sur place, séparé) —
   // confirmé par l'utilisatrice plutôt qu'une seule plage fusionnée.
+  //
+  // transportStartTime/transportEndTime : PLUS UTILISÉS depuis le 3
+  // décembre 2026 (demande explicite — le "de-à" du transport remplacé par
+  // 2 champs en minutes, voir transportOutboundMinutes/
+  // transportReturnMinutes ci-dessous) — gardés tels quels en base
+  // (colonnes orphelines, jamais retirées : pas demandé, et les retirer
+  // exigerait une 2e migration posée seulement après le nouveau code
+  // déployé, même prudence que Chantier D Bloc 3 ; inutile tant que ça ne
+  // gêne personne). onsiteStartTime/onsiteEndTime restent le mécanisme
+  // actif pour le travail sur place, inchangé.
   transportStartTime           String?
   transportEndTime             String?
   onsiteStartTime              String?
   onsiteEndTime                String?
+  // Transport en minutes aller/retour (3 décembre 2026, demande explicite
+  // — remplace transportStartTime/transportEndTime ci-dessus) : deux
+  // champs simples plutôt qu'une plage horaire, chacun toujours >= 0
+  // (jamais de sens négatif pour une durée de trajet, contrairement à
+  // billableAdjustmentMinutes plus bas qui reste signé).
+  transportOutboundMinutes     Int?
+  transportReturnMinutes       Int?
   // Signé : négatif retire du temps facturable (ex. -30 pour une pause de
   // 30 minutes non payée chez le client), positif en ajoute. Toujours en
   // minutes (cohérent avec TimeEntry.roundedMinutes).

@@ -74,8 +74,8 @@ export function BonDeTravailDetail({ id, onClose }: BonDeTravailDetailProps) {
   const [scheduledDraft, setScheduledDraft] = useState<string | null>(null);
   const [summaryDraft, setSummaryDraft] = useState<string | null>(null);
   const [kmDraft, setKmDraft] = useState<string | null>(null);
-  const [transportStartDraft, setTransportStartDraft] = useState<string | null>(null);
-  const [transportEndDraft, setTransportEndDraft] = useState<string | null>(null);
+  const [transportOutboundDraft, setTransportOutboundDraft] = useState<string | null>(null);
+  const [transportReturnDraft, setTransportReturnDraft] = useState<string | null>(null);
   const [onsiteStartDraft, setOnsiteStartDraft] = useState<string | null>(null);
   const [onsiteEndDraft, setOnsiteEndDraft] = useState<string | null>(null);
   const [adjustmentDraft, setAdjustmentDraft] = useState<string | null>(null);
@@ -170,8 +170,8 @@ export function BonDeTravailDetail({ id, onClose }: BonDeTravailDetailProps) {
   const scheduled = scheduledDraft ?? (bt.scheduledAt ? bt.scheduledAt.slice(0, 10) : "");
   const summary = summaryDraft ?? bt.summary ?? "";
   const km = kmDraft ?? (bt.kmTraveled !== null ? String(bt.kmTraveled) : "");
-  const transportStart = transportStartDraft ?? bt.transportStartTime ?? "";
-  const transportEnd = transportEndDraft ?? bt.transportEndTime ?? "";
+  const transportOutbound = transportOutboundDraft ?? (bt.transportOutboundMinutes !== null ? String(bt.transportOutboundMinutes) : "");
+  const transportReturn = transportReturnDraft ?? (bt.transportReturnMinutes !== null ? String(bt.transportReturnMinutes) : "");
   const onsiteStart = onsiteStartDraft ?? bt.onsiteStartTime ?? "";
   const onsiteEnd = onsiteEndDraft ?? bt.onsiteEndTime ?? "";
   const adjustment = adjustmentDraft ?? String(bt.billableAdjustmentMinutes);
@@ -179,7 +179,7 @@ export function BonDeTravailDetail({ id, onClose }: BonDeTravailDetailProps) {
   // valeurs affichées ci-dessus, visible à tout le monde même avant
   // l'enregistrement (onBlur), même principe que les totaux en direct de
   // ExternalSaleForm.tsx (jamais réimplémenté, clockRangeMinutes partagé).
-  const transportPreviewMinutes = clockRangeMinutes(transportStart || null, transportEnd || null) ?? 0;
+  const transportPreviewMinutes = Math.max(0, Number(transportOutbound) || 0) + Math.max(0, Number(transportReturn) || 0);
   const onsitePreviewMinutes = clockRangeMinutes(onsiteStart || null, onsiteEnd || null) ?? 0;
   const billablePreviewMinutes = Math.max(0, transportPreviewMinutes + onsitePreviewMinutes + (Number(adjustment) || 0));
   const techLevels = techLevelsQuery.data?.techLevels ?? [];
@@ -477,23 +477,29 @@ export function BonDeTravailDetail({ id, onClose }: BonDeTravailDetailProps) {
           </div>
           <div style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
             <div className="field" style={{ marginBottom: 0 }}>
-              <label>Transport — début</label>
+              <label>Transport aller (minutes)</label>
               <input
-                type="time"
+                type="number"
+                min={0}
+                step={1}
+                style={{ width: 90 }}
                 disabled={locked}
-                value={transportStart}
-                onChange={(event) => setTransportStartDraft(event.target.value)}
-                onBlur={() => updateMutation.mutate({ transportStartTime: transportStart || null })}
+                value={transportOutbound}
+                onChange={(event) => setTransportOutboundDraft(event.target.value)}
+                onBlur={() => updateMutation.mutate({ transportOutboundMinutes: transportOutbound ? Math.max(0, Math.round(Number(transportOutbound))) : null })}
               />
             </div>
             <div className="field" style={{ marginBottom: 0 }}>
-              <label>Transport — fin</label>
+              <label>Transport retour (minutes)</label>
               <input
-                type="time"
+                type="number"
+                min={0}
+                step={1}
+                style={{ width: 90 }}
                 disabled={locked}
-                value={transportEnd}
-                onChange={(event) => setTransportEndDraft(event.target.value)}
-                onBlur={() => updateMutation.mutate({ transportEndTime: transportEnd || null })}
+                value={transportReturn}
+                onChange={(event) => setTransportReturnDraft(event.target.value)}
+                onBlur={() => updateMutation.mutate({ transportReturnMinutes: transportReturn ? Math.max(0, Math.round(Number(transportReturn))) : null })}
               />
             </div>
             <div className="field" style={{ marginBottom: 0 }}>

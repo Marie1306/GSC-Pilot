@@ -136,8 +136,13 @@ export function clockRangeMinutes(start: string | null | undefined, end: string 
 }
 
 export interface DirectBillableTimeInput {
-  transportStartTime?: string | null;
-  transportEndTime?: string | null;
+  // Transport en minutes aller/retour (3 décembre 2026 — remplace les
+  // anciennes plages "HH:MM" transportStartTime/transportEndTime,
+  // demande explicite de l'utilisatrice). Chacun toujours >= 0, jamais de
+  // sens négatif pour une durée de trajet (contrairement à
+  // adjustmentMinutes ci-dessous, qui reste signé).
+  transportOutboundMinutes?: number | null;
+  transportReturnMinutes?: number | null;
   onsiteStartTime?: string | null;
   onsiteEndTime?: string | null;
   // Signé : négatif retire du temps facturable (ex. pause non payée), positif en ajoute.
@@ -153,18 +158,17 @@ export interface DirectBillableTimeTotals {
 }
 
 /**
- * Transport + travail sur place (deux plages "HH:MM" distinctes, confirmé
- * par l'utilisatrice plutôt qu'une seule plage fusionnée) + ajustement
- * signé, jamais sous zéro une fois combinés. Le $ utilise la MÊME classe/
- * taux pour tout le BT (jamais par technicien, confirmé) — aucun coût
- * calculé ici, contrairement à serviceCallLaborTotals : ce temps ne touche
- * jamais la paie.
+ * Transport (aller + retour, en minutes) + travail sur place (plage
+ * "HH:MM") + ajustement signé, jamais sous zéro une fois combinés. Le $
+ * utilise la MÊME classe/taux pour tout le BT (jamais par technicien,
+ * confirmé) — aucun coût calculé ici, contrairement à
+ * serviceCallLaborTotals : ce temps ne touche jamais la paie.
  */
 export function directBillableTimeTotals(
   input: DirectBillableTimeInput,
   techLevelsById: Record<string, TechLevelRatesLike>,
 ): DirectBillableTimeTotals {
-  const transportMinutes = clockRangeMinutes(input.transportStartTime, input.transportEndTime) ?? 0;
+  const transportMinutes = Math.max(0, Number(input.transportOutboundMinutes || 0)) + Math.max(0, Number(input.transportReturnMinutes || 0));
   const onsiteMinutes = clockRangeMinutes(input.onsiteStartTime, input.onsiteEndTime) ?? 0;
   const minutes = Math.max(0, transportMinutes + onsiteMinutes + Number(input.adjustmentMinutes || 0));
   const hours = minutes / 60;
