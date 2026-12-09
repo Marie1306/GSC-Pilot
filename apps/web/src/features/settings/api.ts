@@ -57,6 +57,25 @@ export function updateCompanyIdentity(update: CompanyIdentityDto): Promise<{ ide
 }
 
 /**
+ * Google Drive (automatisation 8 décembre 2026) — identifiants bruts du
+ * dossier modèle et du dossier parent (segment après /folders/ dans l'URL
+ * du navigateur), voir ProjectDocuments.tsx/RollingDocuments.tsx pour où
+ * ils sont ensuite utilisés.
+ */
+export interface GoogleDriveSettingsDto {
+  driveTemplateFolderId: string | null;
+  driveParentFolderId: string | null;
+}
+
+export function fetchGoogleDriveSettings(): Promise<{ googleDrive: GoogleDriveSettingsDto }> {
+  return apiFetch("/api/settings/google-drive");
+}
+
+export function updateGoogleDriveSettings(update: GoogleDriveSettingsDto): Promise<{ googleDrive: GoogleDriveSettingsDto }> {
+  return apiFetch("/api/settings/google-drive", { method: "PATCH", body: JSON.stringify(update) });
+}
+
+/**
  * Classes facturables en service (TechLevel), confirmé le 18 août 2026 —
  * trois taux distincts (régulier/temps supplémentaire/extra), la classe
  * réellement facturée se choisit au punch, pas fixée sur l'employé.

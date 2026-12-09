@@ -50,6 +50,7 @@ import { ensureContactRow } from "../clientRequests/service.js";
 import { rollingPurchasesActual } from "../purchases/service.js";
 import { resolveSequentialNumber } from "../settings/sequentialNumbers.js";
 import { createFulfillmentDelivery } from "../deliveries/service.js";
+import { runRollingDriveFolderCopy } from "../../lib/googleDrive/service.js";
 import {
   toInvoicePlanEntryDto,
   computeHoursValueBase,
@@ -145,6 +146,10 @@ export interface RollingDetailDto {
   priority: number;
   dueDate: string | null;
   enteredGanttAt: string | null;
+  /** Dossier Google Drive (8 décembre 2026) — voir ProjectDetailDto, même mécanisme exact. */
+  driveFolderStatus: string;
+  driveFolderUrl: string | null;
+  driveFolderError: string | null;
 }
 
 interface RollingFinancials {
@@ -301,6 +306,9 @@ export async function getRollingDetail(id: string, viewerPersona: Persona): Prom
     priority: rolling.priority,
     dueDate: rolling.dueDate?.toISOString() ?? null,
     enteredGanttAt: rolling.enteredGanttAt?.toISOString() ?? null,
+    driveFolderStatus: rolling.driveFolderStatus,
+    driveFolderUrl: rolling.driveFolderUrl,
+    driveFolderError: rolling.driveFolderError,
     ...(showFinancials && {
       sold,
       plannedPurchases,
@@ -392,7 +400,7 @@ export async function convertBudgetToRolling(createdById: string, budgetId: stri
 
   const { totalSale, plannedHours, plannedPurchases, targetMarginPct } = await computeRollingFieldsFromBudget(budgetId);
 
-  return prisma.$transaction(async (tx) => {
+  const rolling = await prisma.$transaction(async (tx) => {
     const settings = await tx.settings.findFirst();
     if (!settings) throw new HttpError(500, "Paramètres non initialisés — lancer le seed.");
     const { year, number } = resolveNextRollingNumber(settings);
@@ -409,12 +417,19 @@ export async function convertBudgetToRolling(createdById: string, budgetId: stri
         plannedPurchases,
         targetMarginPct,
         createdById,
+        driveFolderStatus: "pending", // voir le commentaire équivalent dans projects/service.ts (convertBudgetToProject)
       },
     });
     await tx.settings.update({ where: { id: settings.id }, data: { nextRollingNumber: number + 1, rollingNumberYear: year } });
     await createSinglePaymentPlan(tx, rolling.id, totalSale);
     return rolling;
   });
+
+  void runRollingDriveFolderCopy(rolling.id).catch((err) =>
+    console.error(`[googleDrive] Échec inattendu pour le roulement ${rolling.id}:`, err),
+  );
+
+  return rolling;
 }
 
 export interface NewRollingContactInput {
@@ -453,13 +468,21 @@ export async function createRollingDirect(createdById: string, newContact: NewRo
   if (!newContact.contactName?.trim()) throw new HttpError(400, "Le nom du contact est requis.");
   if (clientRequestId) await assertClientRequestConvertibleToRolling(clientRequestId);
   const contact = await ensureContactRow({ ...newContact, requestType: "rolling" });
-  return prisma.$transaction(async (tx) => {
+  const rolling = await prisma.$transaction(async (tx) => {
     const settings = await tx.settings.findFirst();
     if (!settings) throw new HttpError(500, "Paramètres non initialisés — lancer le seed.");
     const { year, number } = resolveNextRollingNumber(settings);
     const rollingNumber = `RL-${year}-${String(number).padStart(4, "0")}`;
     const rolling = await tx.rolling.create({
-      data: { rollingNumber, contactId: contact.id, clientRequestId: clientRequestId ?? null, status: "active", createdDirectly: true, createdById },
+      data: {
+        rollingNumber,
+        contactId: contact.id,
+        clientRequestId: clientRequestId ?? null,
+        status: "active",
+        createdDirectly: true,
+        createdById,
+        driveFolderStatus: "pending", // voir le commentaire équivalent dans projects/service.ts (convertBudgetToProject)
+      },
     });
     await tx.settings.update({ where: { id: settings.id }, data: { nextRollingNumber: number + 1, rollingNumberYear: year } });
     if (clientRequestId) {
@@ -467,6 +490,12 @@ export async function createRollingDirect(createdById: string, newContact: NewRo
     }
     return rolling;
   });
+
+  void runRollingDriveFolderCopy(rolling.id).catch((err) =>
+    console.error(`[googleDrive] Échec inattendu pour le roulement ${rolling.id}:`, err),
+  );
+
+  return rolling;
 }
 
 /**
@@ -768,4 +797,13 @@ export async function updateRollingGanttPlanning(rollingId: string, input: Updat
       ...(input.dueDate !== undefined && { dueDate: input.dueDate ? new Date(input.dueDate) : null }),
     },
   });
+}
+
+/** Réessayer la copie du dossier Google Drive — voir retryProjectDriveFolder (projects/service.ts), même mécanisme exact. */
+export async function retryRollingDriveFolder(rollingId: string): Promise<void> {
+  const rolling = await prisma.rolling.findUnique({ where: { id: rollingId }, select: { id: true } });
+  if (!rolling) throw new HttpError(404, "Roulement introuvable.");
+  void runRollingDriveFolderCopy(rollingId).catch((err) =>
+    console.error(`[googleDrive] Échec inattendu pour le roulement ${rollingId}:`, err),
+  );
 }

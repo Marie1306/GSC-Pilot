@@ -62,6 +62,7 @@ import {
   updatePostMortemAnalysis,
   getApprovedTimeEntries,
   getApprovedPurchaseEntries,
+  retryProjectDriveFolder,
 } from "./service.js";
 import { enterProjectGanttBatch } from "../gantt/service.js";
 
@@ -562,4 +563,18 @@ projectsRouter.post("/projects/:id/documents", requireAuth, requirePermission(ca
 projectsRouter.get("/projects/documents/:documentId/download-url", requireAuth, requirePermission(canAccessOverviewViews), async (req, res) => {
   const documentId = z.uuid().parse(req.params.documentId);
   res.json({ url: await getProjectDocumentDownloadUrl(documentId) });
+});
+
+/**
+ * Réessayer la copie du dossier Google Drive (8 décembre 2026) — dossier
+ * généré automatiquement, pas un document téléversé par un humain : porte
+ * canManageProject (Direction/Administration/Propriétaire), pas la porte
+ * plus étroite canManageProjectDocuments. Détaché — répond dès que le
+ * projet existe, le statut se met à jour en arrière-plan (voir
+ * lib/googleDrive/service.ts, ProjectDocuments.tsx pour le polling).
+ */
+projectsRouter.post("/projects/:id/drive-folder/retry", requireAuth, requirePermission((persona) => canManageProject(persona)), async (req, res) => {
+  const id = z.uuid().parse(req.params.id);
+  await retryProjectDriveFolder(id);
+  res.status(202).json({ driveFolderStatus: "pending" });
 });

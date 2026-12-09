@@ -48,6 +48,7 @@ import { parseBillingSplit } from "../settings/billingSplit.js";
 import { createFulfillmentDelivery } from "../deliveries/service.js";
 import { resolveSequentialNumber } from "../settings/sequentialNumbers.js";
 import { getConfirmationBreakdownsByBudgetIds } from "../confirmationsDeCommande/service.js";
+import { runProjectDriveFolderCopy } from "../../lib/googleDrive/service.js";
 import type { Project, Prisma } from "../../generated/prisma/client.js";
 
 export interface ConvertBudgetToProjectInput {
@@ -120,7 +121,7 @@ export async function convertBudgetToProject(createdById: string, budgetId: stri
   const totalBaseCost = detail.totals.totalBaseCost;
   const targetMarginPct = totalSale > 0 ? Math.round(((totalSale - totalBaseCost) / totalSale) * 100 * 100) / 100 : 0;
 
-  return prisma.$transaction(async (tx) => {
+  const project = await prisma.$transaction(async (tx) => {
     const settings = await tx.settings.findFirst();
     if (!settings) throw new HttpError(500, "Paramètres non initialisés — lancer le seed.");
     const projectNumber = requestedNumber || String(settings.nextProjectNumber);
@@ -147,6 +148,12 @@ export async function convertBudgetToProject(createdById: string, budgetId: stri
         installationPlannedCost,
         targetMarginPct,
         createdById,
+        // "pending" dès la création, jamais le défaut "none" — ferme la
+        // fenêtre entre la fin de la transaction et le premier `await` de
+        // runProjectDriveFolderCopy (détachée juste après, voir plus bas) où
+        // une lecture immédiate du détail verrait sinon "none" (aucun
+        // indicateur affiché, le polling conditionnel ne démarre jamais).
+        driveFolderStatus: "pending",
       },
     });
 
@@ -165,6 +172,16 @@ export async function convertBudgetToProject(createdById: string, budgetId: stri
 
     return project;
   });
+
+  // Copie du dossier Google Drive — détachée, jamais bloquante (décision
+  // confirmée le 8 décembre 2026). runProjectDriveFolderCopy ne lève jamais
+  // (voir lib/googleDrive/service.ts) ; le .catch() ici n'est qu'un filet au
+  // cas où la promesse elle-même rejetterait avant d'y entrer.
+  void runProjectDriveFolderCopy(project.id).catch((err) =>
+    console.error(`[googleDrive] Échec inattendu pour le projet ${project.id}:`, err),
+  );
+
+  return project;
 }
 
 export interface NewProjectContactInput {
@@ -239,7 +256,7 @@ export async function createProjectDirect(createdById: string, input: CreateProj
   // Résolu AVANT la transaction, même principe que createBudget/createServiceCall.
   const contact = await ensureContactRow({ ...input.newContact, requestType: "project" });
 
-  return prisma.$transaction(async (tx) => {
+  const project = await prisma.$transaction(async (tx) => {
     const settings = await tx.settings.findFirst();
     if (!settings) throw new HttpError(500, "Paramètres non initialisés — lancer le seed.");
     const projectNumber = requestedNumber || String(settings.nextProjectNumber);
@@ -253,6 +270,7 @@ export async function createProjectDirect(createdById: string, input: CreateProj
         clientRequestId: input.clientRequestId ?? null,
         status: "active",
         createdById,
+        driveFolderStatus: "pending", // voir le commentaire équivalent dans convertBudgetToProject ci-dessus
       },
     });
 
@@ -264,6 +282,12 @@ export async function createProjectDirect(createdById: string, input: CreateProj
 
     return project;
   });
+
+  void runProjectDriveFolderCopy(project.id).catch((err) =>
+    console.error(`[googleDrive] Échec inattendu pour le projet ${project.id}:`, err),
+  );
+
+  return project;
 }
 
 export interface UpdateProjectPlanningInput {
@@ -584,6 +608,15 @@ export interface ProjectDetailDto {
   archivedAt: string | null;
   closedAt: string | null;
   deletedAt: string | null;
+  /**
+   * Dossier Google Drive (8 décembre 2026) — toujours présents, jamais
+   * financiers (donc jamais dans le bloc showFinancials ci-dessous). Voir
+   * lib/googleDrive/service.ts pour le déclenchement et ProjectDocuments.tsx
+   * pour l'affichage (lien/statut/bouton Réessayer).
+   */
+  driveFolderStatus: string;
+  driveFolderUrl: string | null;
+  driveFolderError: string | null;
 }
 
 /**
@@ -883,6 +916,9 @@ export async function getProjectDetail(id: string, viewerPersona: Persona): Prom
     archivedAt: project.archivedAt?.toISOString() ?? null,
     closedAt: project.closedAt?.toISOString() ?? null,
     deletedAt: project.deletedAt?.toISOString() ?? null,
+    driveFolderStatus: project.driveFolderStatus,
+    driveFolderUrl: project.driveFolderUrl,
+    driveFolderError: project.driveFolderError,
     ...(showFinancials && {
       sold,
       plannedPurchases,
@@ -1979,4 +2015,20 @@ export async function getApprovedPurchaseEntries(projectId: string, showFinancia
   ];
 
   return rows.sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+/**
+ * Réessayer la copie du dossier Google Drive (8 décembre 2026) — permis peu
+ * importe le statut actuel (pas seulement "failed") : un redémarrage de
+ * Render en plein milieu laisserait sinon une ligne bloquée à "pending"
+ * pour toujours, sans filet puisqu'il n'y a pas de file d'attente. Détaché,
+ * même mécanisme que la copie initiale — retourne dès que le projet existe,
+ * laisse runProjectDriveFolderCopy mettre à jour le statut en arrière-plan.
+ */
+export async function retryProjectDriveFolder(projectId: string): Promise<void> {
+  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { id: true } });
+  if (!project) throw new HttpError(404, "Projet introuvable.");
+  void runProjectDriveFolderCopy(projectId).catch((err) =>
+    console.error(`[googleDrive] Échec inattendu pour le projet ${projectId}:`, err),
+  );
 }

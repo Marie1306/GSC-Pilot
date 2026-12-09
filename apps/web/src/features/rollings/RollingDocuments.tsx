@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { canAccessOverviewViews, canManageSoumission, canManageRollingDocuments } from "@gsc-pilot/business-rules";
+import { canAccessOverviewViews, canManageSoumission, canManageRollingDocuments, canManageRolling } from "@gsc-pilot/business-rules";
 import { useAuth } from "../../lib/auth/useAuth.js";
 import { ApiError } from "../../lib/apiClient.js";
 import { PdfDropzone } from "../../components/PdfDropzone.js";
 import { uploadFileViaSignedUrl } from "../../lib/storageUpload.js";
 import { fetchSoumissionsForBudget } from "../soumissions/api.js";
 import { SoumissionDocumentRows } from "../projects/ProjectDocuments.js";
-import { fetchRollingInvoicePlan, fetchRollingDocuments, fetchRollingDocumentDownloadUrl } from "./api.js";
+import { fetchRollingInvoicePlan, fetchRollingDocuments, fetchRollingDocumentDownloadUrl, retryRollingDriveFolder } from "./api.js";
 
 const BUCKET = "project-documents";
 
@@ -24,6 +24,9 @@ function formatDate(iso: string): string {
 interface RollingDocumentsProps {
   rollingId: string;
   budgetId: string | null;
+  driveFolderStatus: string;
+  driveFolderUrl: string | null;
+  driveFolderError: string | null;
 }
 
 /**
@@ -41,10 +44,15 @@ interface RollingDocumentsProps {
  * étroite) pour les lignes Soumission/CC, canManageRollingDocuments pour
  * le dépôt.
  */
-export function RollingDocuments({ rollingId, budgetId }: RollingDocumentsProps) {
+export function RollingDocuments({ rollingId, budgetId, driveFolderStatus, driveFolderUrl, driveFolderError }: RollingDocumentsProps) {
   const { employee } = useAuth();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+
+  const retryDriveFolderMutation = useMutation({
+    mutationFn: () => retryRollingDriveFolder(rollingId),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["rolling", rollingId] }),
+  });
 
   const soumissionsQuery = useQuery({
     queryKey: ["soumissions", budgetId],
@@ -76,6 +84,7 @@ export function RollingDocuments({ rollingId, budgetId }: RollingDocumentsProps)
   const documents = documentsQuery.data?.documents ?? [];
   const showSoumission = canManageSoumission(employee.persona);
   const canUpload = canManageRollingDocuments(employee.persona);
+  const canRetryDrive = canManageRolling(employee.persona);
 
   return (
     <div className="card" style={{ marginBottom: 20 }}>
@@ -84,6 +93,30 @@ export function RollingDocuments({ rollingId, budgetId }: RollingDocumentsProps)
       </div>
 
       <ul className="notes-list">
+        {driveFolderStatus === "ready" && (
+          <li>
+            <button type="button" className="link-button" onClick={() => window.open(driveFolderUrl!, "_blank", "noopener")}>
+              Dossier Google Drive
+            </button>
+          </li>
+        )}
+        {driveFolderStatus === "pending" && (
+          <li>
+            <span>Dossier Google Drive</span>
+            <div className="note-meta">Création en cours…</div>
+          </li>
+        )}
+        {driveFolderStatus === "failed" && (
+          <li>
+            <span>Dossier Google Drive</span>
+            {driveFolderError && <p className="form-error">{driveFolderError}</p>}
+            {canRetryDrive && (
+              <button type="button" className="btn btn-small" disabled={retryDriveFolderMutation.isPending} onClick={() => retryDriveFolderMutation.mutate()}>
+                {retryDriveFolderMutation.isPending ? "…" : "Réessayer"}
+              </button>
+            )}
+          </li>
+        )}
         {budgetId && (
           <li>
             <button type="button" className="link-button" onClick={() => window.open(`/budgetaire/${budgetId}/export`, "_blank", "noopener")}>

@@ -71,6 +71,10 @@ export interface RollingDetailDto {
   priority: number;
   dueDate: string | null;
   enteredGanttAt: string | null;
+  /** Dossier Google Drive (8 décembre 2026) — voir RollingDocuments.tsx. */
+  driveFolderStatus: string;
+  driveFolderUrl: string | null;
+  driveFolderError: string | null;
 }
 
 export function fetchRollingDetail(id: string): Promise<{ rolling: RollingDetailDto }> {
@@ -193,4 +197,8 @@ export function fetchRollingDocuments(rollingId: string): Promise<{ documents: R
 
 export function fetchRollingDocumentDownloadUrl(documentId: string): Promise<{ url: string }> {
   return apiFetch(`/api/rollings/documents/${documentId}/download-url`);
+}
+
+export function retryRollingDriveFolder(rollingId: string): Promise<{ driveFolderStatus: string }> {
+  return apiFetch(`/api/rollings/${rollingId}/drive-folder/retry`, { method: "POST" });
 }

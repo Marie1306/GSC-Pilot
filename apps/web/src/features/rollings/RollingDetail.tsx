@@ -49,7 +49,13 @@ function formatDate(iso: string | null): string {
 export function RollingDetail({ id, onClose }: RollingDetailProps) {
   const { employee } = useAuth();
   const queryClient = useQueryClient();
-  const detailQuery = useQuery({ queryKey: ["rolling", id], queryFn: () => fetchRollingDetail(id) });
+  // Re-sonde pendant que la copie du dossier Google Drive tourne en
+  // arrière-plan (8 décembre 2026) — voir ProjectDetail.tsx, même mécanisme.
+  const detailQuery = useQuery({
+    queryKey: ["rolling", id],
+    queryFn: () => fetchRollingDetail(id),
+    refetchInterval: (query) => (query.state.data?.rolling.driveFolderStatus === "pending" ? 4000 : false),
+  });
   const planQuery = useQuery({ queryKey: ["rolling", id, "invoice-plan"], queryFn: () => fetchRollingInvoicePlan(id) });
   const rolling = detailQuery.data?.rolling;
 
@@ -538,7 +544,13 @@ export function RollingDetail({ id, onClose }: RollingDetailProps) {
             </form>
           )}
 
-          <RollingDocuments rollingId={rolling.id} budgetId={rolling.budgetId} />
+          <RollingDocuments
+            rollingId={rolling.id}
+            budgetId={rolling.budgetId}
+            driveFolderStatus={rolling.driveFolderStatus}
+            driveFolderUrl={rolling.driveFolderUrl}
+            driveFolderError={rolling.driveFolderError}
+          />
         </div>
 
         <div className="modal-footer">

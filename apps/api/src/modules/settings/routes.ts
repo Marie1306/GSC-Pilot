@@ -25,6 +25,7 @@ import {
 } from "./checklistCatalogs.js";
 import { listDelegations, createDelegation, revokeDelegation } from "./delegation.js";
 import { getCompanyIdentity, updateCompanyIdentity } from "./companyIdentity.js";
+import { getGoogleDriveSettings, updateGoogleDriveSettings } from "./googleDrive.js";
 
 // Monté sur /api/settings (voir app.ts) — jamais sur /api directement, pour
 // que le .use() ci-dessous ne gate QUE les routes de ce module, pas tout
@@ -179,6 +180,24 @@ settingsRouter.patch("/company-identity", async (req, res) => {
     soumissionDefaultNote: body.soumissionDefaultNote ?? null,
   });
   res.json({ identity });
+});
+
+settingsRouter.get("/google-drive", async (_req, res) => {
+  const googleDrive = await getGoogleDriveSettings();
+  res.json({ googleDrive });
+});
+
+const googleDriveSettingsSchema = z.object({
+  driveTemplateFolderId: z.string().trim().optional().nullable(),
+  driveParentFolderId: z.string().trim().optional().nullable(),
+});
+settingsRouter.patch("/google-drive", async (req, res) => {
+  const body = googleDriveSettingsSchema.parse(req.body);
+  const googleDrive = await updateGoogleDriveSettings({
+    driveTemplateFolderId: body.driveTemplateFolderId ?? null,
+    driveParentFolderId: body.driveParentFolderId ?? null,
+  });
+  res.json({ googleDrive });
 });
 
 const marginThresholdsSchema = z.object({

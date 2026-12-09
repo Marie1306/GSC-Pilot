@@ -11,6 +11,7 @@ import { AuditLogCard } from "./AuditLogCard.js";
 import { DelegationCard } from "./DelegationCard.js";
 import { TrashCard } from "./TrashCard.js";
 import { CompanyIdentityCard } from "./CompanyIdentityCard.js";
+import { GoogleDriveSettingsCard } from "./GoogleDriveSettingsCard.js";
 
 /**
  * Direction seulement (voir canAccessSettings, déjà appliqué au niveau de
@@ -32,6 +33,7 @@ export function SettingsPage() {
       <BillingSplitCard />
       <DelegationCard />
       <CompanyIdentityCard />
+      <GoogleDriveSettingsCard />
       <AuditLogCard />
       <TrashCard />
     </div>

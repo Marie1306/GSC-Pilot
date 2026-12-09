@@ -672,6 +672,18 @@ model Project {
   postMortemDepassements      String?
   postMortemAmeliorations     String?
   postMortemRecommandation    String?
+  // Dossier Google Drive (8 décembre 2026) — copie automatique du dossier
+  // modèle (Settings.driveTemplateFolderId) déclenchée en arrière-plan à la
+  // création (createProjectDirect/convertBudgetToProject), jamais bloquante.
+  // status : none (jamais déclenché — ex. projets déjà en production avant
+  // cette fonctionnalité, jamais remis à niveau rétroactivement) | pending |
+  // ready | failed. driveFolderId sert de point de contrôle pour nettoyer un
+  // essai précédent avant un Réessayer (voir lib/googleDrive/service.ts) —
+  // String, jamais un vrai enum Prisma, même convention que Project.status.
+  driveFolderStatus           String         @default("none")
+  driveFolderId               String?
+  driveFolderUrl              String?
+  driveFolderError            String?
   createdById                 String
   createdAt                   DateTime       @default(now())
   updatedAt                   DateTime       @updatedAt
@@ -1642,6 +1654,15 @@ model Rolling {
   // ce moment.
   enteredGanttAt              DateTime?
   enteredGanttById            String?
+  // Dossier Google Drive (8 décembre 2026) — même mécanisme exact que
+  // Project.driveFolderStatus/driveFolderId/driveFolderUrl/driveFolderError
+  // ci-dessus (voir ce commentaire), jamais partagé en code malgré la forme
+  // identique — même prudence déjà appliquée partout ailleurs sur ce projet
+  // pour des paires Projet/Roulement structurellement proches.
+  driveFolderStatus           String         @default("none")
+  driveFolderId               String?
+  driveFolderUrl              String?
+  driveFolderError            String?
 
   invoiceEntries  InvoicePlanEntry[]
   deliveries      Delivery[]
@@ -2116,6 +2137,14 @@ model Settings {
   // < marginAtRiskThreshold → Critique. Modifiable par Direction seulement.
   marginConformeThreshold            Decimal  @default(30) @db.Decimal(5, 2)
   marginAtRiskThreshold              Decimal  @default(25) @db.Decimal(5, 2)
+  // Google Drive (8 décembre 2026) — identifiants bruts (segment après
+  // /folders/ dans l'URL du navigateur), jamais une URL complète. Un seul
+  // dossier modèle partagé pour Projet ET Roulement (confirmé), copié dans
+  // driveParentFolderId à la création de chacun — voir lib/googleDrive/.
+  // Vides tant que Marie ne les a pas saisis elle-même, même philosophie que
+  // companyLegalName ci-dessus — jamais devinés.
+  driveTemplateFolderId              String?
+  driveParentFolderId                String?
   updatedAt                          DateTime @updatedAt
 }
 

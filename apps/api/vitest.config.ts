@@ -17,6 +17,13 @@ export default defineConfig({
       // les autres valeurs ci-dessus : aucune route testée ici n'appelle
       // vraiment l'API Anthropic.
       ANTHROPIC_API_KEY: "test-anthropic-key",
+      // Automatisation Google Drive (8 décembre 2026) — même raison que les
+      // autres valeurs ci-dessus : aucune route testée ici n'appelle
+      // vraiment l'API Drive. Forme JSON minimale valide d'une clé de
+      // compte de service, pour que parseServiceAccountKey()/JWT() ne
+      // lèvent jamais au chargement du module.
+      GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY:
+        '{"client_email":"test@test.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\\nFAKE\\n-----END PRIVATE KEY-----\\n"}',
     },
   },
 });

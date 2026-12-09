@@ -121,6 +121,10 @@ export interface ProjectDetail {
   archivedAt: string | null;
   closedAt: string | null;
   deletedAt: string | null;
+  /** Dossier Google Drive (8 décembre 2026) — voir ProjectDocuments.tsx. */
+  driveFolderStatus: string;
+  driveFolderUrl: string | null;
+  driveFolderError: string | null;
 }
 
 export const FULFILLMENT_MODE_LABELS: Record<FulfillmentMode, string> = {
@@ -536,4 +540,8 @@ export function fetchProjectDocuments(projectId: string): Promise<{ documents: P
 
 export function fetchProjectDocumentDownloadUrl(documentId: string): Promise<{ url: string }> {
   return apiFetch(`/api/projects/documents/${documentId}/download-url`);
+}
+
+export function retryProjectDriveFolder(projectId: string): Promise<{ driveFolderStatus: string }> {
+  return apiFetch(`/api/projects/${projectId}/drive-folder/retry`, { method: "POST" });
 }

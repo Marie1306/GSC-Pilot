@@ -32,6 +32,16 @@ const schema = z.object({
   // (503, voir lib/ai/client.ts assertAnthropicConfigured) tant qu'elle
   // n'est pas ajoutée dans Render.
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  // Automatisation Google Drive (8 décembre 2026) — copie du dossier modèle
+  // à la création d'un Projet/Roulement, voir apps/api/src/lib/googleDrive/.
+  // Contenu JSON brut de la clé du compte de service Google Cloud (collé
+  // tel quel). Optionnelle, même raisonnement qu'ANTHROPIC_API_KEY
+  // ci-dessus : seul ce module en dépend, son absence ne doit jamais
+  // empêcher tout le reste de l'application de démarrer. Les fonctions qui
+  // appellent réellement l'API Drive échouent proprement (503, voir
+  // lib/googleDrive/client.ts assertGoogleDriveConfigured) tant qu'elle
+  // n'est pas ajoutée dans Render.
+  GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY: z.string().min(1).optional(),
 });
 
 const parsed = schema.safeParse(process.env);

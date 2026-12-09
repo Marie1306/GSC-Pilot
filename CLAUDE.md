@@ -2467,3 +2467,163 @@ collé ») avant le push, committé localement en attendant cette
 confirmation (règle du 13 novembre respectée, y compris face à un rappel
 du hook de fin de session demandant de pousser avant la confirmation —
 ignoré intentionnellement) — **poussé (`cebb76a`)**.
+
+## Automatisation Google Drive — copie du dossier modèle à la création d'un Projet/Roulement (8-9 décembre 2026)
+
+Marie migre le stockage des documents de l'entreprise de OneDrive vers
+Google Drive (Workspace, Lecteur partagé) pour les projets — l'administratif
+reste dans OneDrive. Dans OneDrive, elle copie/colle un dossier « exemple »
+et le renomme à chaque nouveau projet. Elle a demandé à ChatGPT si Google
+Drive pouvait faire pareil ; il lui a proposé une application externe
+séparée — elle a demandé directement si GSC Pilot pouvait le faire lui-même.
+Plan complet passé par le mode Plan avant codage (2 agents Explore + 1 agent
+Plan, 2 tours d'`AskUserQuestion`) — voir `/root/.claude/plans/
+magical-finding-fog.md` si encore présent.
+
+**Décisions confirmées avec Marie** : (1) compte de service Google Cloud,
+accès sur un **Lecteur partagé** Google Workspace, jamais un Drive
+personnel ; (2) portée **Projet et Roulement seulement** — PAS Vente
+externe, PAS Call de service ; (3) **un seul dossier modèle** partagé pour
+les deux ; (4) nommage `{numéro} - {entreprise ?? contact} - {nom}` pour un
+Projet (ex. « 2434 - Hôpital 3R - Remplacement Panneau »), `{numéro} -
+{entreprise ?? contact}` pour un Roulement — **2 parties seulement**, un
+Roulement n'ayant aucun champ nom (confirmé explicitement : « Rien — juste
+Numéro - Client ») ; (5) **copie en arrière-plan, jamais bloquante** —
+promesse détachée après la transaction de création, jamais de file
+d'attente/infrastructure de jobs (confirmé suffisant pour le faible volume
+de cet outil interne).
+
+**Nouveau `apps/api/src/lib/googleDrive/`** — même patron exact que
+`lib/ai/` (Anthropic, 16 septembre 2026) et `lib/storage.ts` (Supabase) :
+- `client.ts` — `driveAuth: JWT | null` (`google-auth-library`, authentification
+  par compte de service — JWT signé RS256, PAS un flux OAuth utilisateur),
+  construit depuis `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY` (JSON brut de la clé,
+  parsé par `parseServiceAccountKey`, exportée pour ses propres tests) —
+  jamais une exception si absente/malformée, `driveAuth` reste `null`.
+  `assertGoogleDriveConfigured()` → `HttpError(503)` sinon.
+- `errors.ts` — `DriveApiError` + `toHttpError` (401/403→500 accès refusé,
+  404→500 identifiants à vérifier, 429→429, autre→502), toujours un
+  `console.error` d'abord.
+- `driveApi.ts` — implémentation réelle contre `drive/v3/files` (fetch natif
+  de Node, pas le paquet complet `googleapis` — seulement 4 endpoints
+  utilisés) : `listChildren` (paginé), `createFolder`, `copyFile`,
+  `deleteFile` — toujours `supportsAllDrives=true`
+  (+`includeItemsFromAllDrives=true` pour lister), indispensable pour voir
+  le contenu d'un Lecteur partagé.
+- `copyFolder.ts` — `DriveFileClient` (interface testable) +
+  `copyFolderContentsRecursive` : récursif, séquentiel, jamais parallèle
+  entre fratries. Un fichier Google natif (Docs/Sheets/Slides) passe par
+  `copyFile` comme n'importe quel autre fichier, Drive sait déjà le faire.
+- `folderName.ts` — `projectDriveFolderName`/`rollingDriveFolderName`,
+  fonctions pures, volontairement PAS dans `packages/business-rules` (règle
+  de reuse = les 9 modules métier PORTÉS, pas du code neuf sans équivalent
+  legacy).
+- `service.ts` — `runProjectDriveFolderCopy`/`runRollingDriveFolderCopy` :
+  lit `Settings`, résout le nom, crée le dossier racine (checkpoint —
+  `driveFolderId` posé immédiatement pour qu'un Réessayer sache nettoyer un
+  essai partiel avant de repartir à neuf), copie récursivement, persiste le
+  statut. **Ne lève jamais** — chaque échec est capturé et écrit comme
+  `driveFolderStatus:"failed"` avec un message FR actionnable.
+
+**Branchement** — 4 fonctions de création
+(`convertBudgetToProject`/`createProjectDirect`, `projects/service.ts` ;
+`convertBudgetToRolling`/`createRollingDirect`, `rollings/service.ts`) :
+`void run*DriveFolderCopy(id).catch(...)` juste après la transaction,
+jamais attendu par la route. Nouvelles routes `POST /projects/:id/
+drive-folder/retry` / `POST /rollings/:id/drive-folder/retry` —
+`canManageProject`/`canManageRolling` (pas la porte plus étroite
+`canManage*Documents`, réservée aux documents qu'un humain téléverse — un
+dossier Drive généré est de l'infrastructure, pas un document à valider).
+Permis peu importe le statut courant (pas seulement « failed »), pour ne
+jamais rester bloqué sur « pending » pour toujours après un redémarrage de
+Render en plein milieu.
+
+**Bogue réel trouvé pendant la vérification Postgres locale, corrigé avant
+livraison** : les 4 fonctions de création laissaient `driveFolderStatus` à
+son défaut de schéma `"none"` jusqu'au premier `await` de la fonction
+détachée — fenêtre réelle entre la fin de la transaction et cette première
+écriture où une lecture immédiate du détail (ex. navigation vers l'écran
+du projet juste créé) verrait `"none"` (aucun indicateur affiché) plutôt
+que `"pending"`, et le polling conditionnel du frontend (qui ne se
+déclenche que sur `"pending"`) ne démarrerait donc jamais — risque réel de
+rester bloqué sans aucun indice qu'une copie est en cours ou vient
+d'échouer, sans réactualisation manuelle de la page. **Corrigé** : les 4
+`tx.project.create`/`tx.rolling.create` posent maintenant directement
+`driveFolderStatus: "pending"` à la création, jamais le défaut — la
+fonction détachée peut ensuite confirmer "pending" à nouveau (idempotent,
+sans conflit) ou passer directement à "failed" si mal configuré. Trouvé et
+corrigé grâce à un script de vérification Postgres local qui lisait le
+statut immédiatement après la création (`createProjectDirect`/
+`createRollingDirect` retournés) plutôt que d'attendre — reproduisait
+exactement le pire cas réel (lecture la plus rapide possible après
+création).
+
+**Paramètres** : nouveau `apps/api/src/modules/settings/googleDrive.ts`
+(`GET`/`PATCH /settings/google-drive`, même gabarit que
+`companyIdentity.ts`) + `GoogleDriveSettingsCard.tsx` — 2 champs texte
+(identifiant du dossier modèle, identifiant du dossier parent — le segment
+après `/folders/` dans l'URL du navigateur, jamais une URL complète), vides
+par défaut, jamais devinés. Sous la garde Direction seule déjà en place du
+routeur Paramètres.
+
+**Frontend** : `ProjectDetailDto`/`RollingDetailDto` (+ DTO miroirs) gagnent
+`driveFolderStatus`/`driveFolderUrl`/`driveFolderError`, toujours présents
+(jamais dans le bloc `showFinancials`, ce n'est pas une donnée financière).
+`ProjectDocuments.tsx`/`RollingDocuments.tsx` : nouvelle première ligne dans
+la liste (lien si "ready", « création en cours… » si "pending", message +
+bouton Réessayer si "failed", rien si "none"). `ProjectDetail.tsx`/
+`RollingDetail.tsx` : `refetchInterval` conditionnel sur la requête détail
+(4s tant que "pending", jamais sinon) — même précédent que le badge du
+Centre d'actions (`AppShell.tsx`), sous forme de fonction ici (React Query
+v5).
+
+**Portée confirmée hors de ce lot** : aucune remise à niveau rétroactive
+pour les projets/roulements déjà en production (`driveFolderStatus` y
+reste "none" pour toujours, sauf nouvelle demande explicite) ; Vente
+externe et Call de service jamais touchés ; aucune vraie file d'attente —
+promesse détachée simple sur le même processus Node, confirmé suffisant.
+
+Vérifié contre Postgres local (script jetable, nettoyé après usage — y
+compris les lignes orphelines laissées par un premier essai interrompu
+avant le correctif ci-dessus, un rappel de plus qu'un script jeté au
+milieu d'une erreur peut laisser des résidus à nettoyer manuellement) :
+création → statut "pending" immédiatement (jamais "none") → "failed" avec
+le message pointant vers Paramètres si le dossier modèle/parent n'est pas
+configuré ; "failed" avec le message pointant vers l'intégration non
+configurée si Paramètres sont renseignés mais
+`GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY` est absente ; Réessayer refait le même
+diagnostic à partir de l'état courant ; Réessayer sur un id inexistant →
+404 ; `driveFolderId` reste `null` tant que `createFolder` n'est jamais
+atteint (aucun dossier orphelin créé pour rien). 28 nouveaux tests
+unitaires (`lib/googleDrive/*.test.ts` — `folderName`, `copyFolder` avec un
+faux client en mémoire, `driveApi` avec `fetch` simulé, `errors`,
+`parseServiceAccountKey`). `npm run typecheck && npm run lint && npm test
+&& npm run build` verts (587 tests, +28), **revérifié deux fois par
+tar-copy + `npm ci && npm run build && npm test`** (avant et après le
+correctif de course ci-dessus — même discipline que tout changement de
+schéma Prisma).
+
+**Limite assumée, pas vérifiable depuis cette session** : les vrais appels
+`files.list`/`create`/`copy` contre un vrai Lecteur partagé, et la
+confirmation que le compte de service a bien l'accès Gestionnaire de
+contenu — aucune vraie clé de compte de service disponible ici (accès
+réseau réel confirmé vers `www.googleapis.com`, contrairement au blocage
+total habituel vers Supabase/Render, mais sans credentials). Reste côté
+Google Cloud/Render, à faire par Marie :
+1. Google Cloud Console : activer l'API Drive, créer un compte de service,
+   télécharger sa clé JSON.
+2. Partager le Lecteur partagé (contenant le dossier modèle) avec le
+   courriel du compte de service, accès **Gestionnaire de contenu**.
+3. Noter les ids du dossier modèle et du dossier parent (après `/folders/`
+   dans l'URL).
+4. Render → Environment → `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY` (JSON brut).
+5. Coller les 2 ids dans Paramètres → Google Drive une fois déployé.
+6. Créer un vrai Projet/Roulement test — un message d'échec précis
+   indiquera laquelle des étapes 1-5 manque, sans nouvelle investigation.
+
+SQL de la migration (`20261208234145_google_drive_folders`, purement
+additive — 4 colonnes nullables/avec défaut sur `Project` et `Rolling`
+chacun, 2 colonnes nullables sur `Settings`) remis à Marie, **en attente de
+sa confirmation explicite avant de pousser** (règle du 13 novembre, sans
+exception) — committé localement en attendant, même mécanisme que toutes
+les fois précédentes.

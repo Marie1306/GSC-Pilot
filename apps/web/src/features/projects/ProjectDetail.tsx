@@ -37,7 +37,15 @@ const FINANCIAL_BANNER_TEXT: Record<string, string> = {
  * référence v19.
  */
 export function ProjectDetail({ id, onClose }: ProjectDetailProps) {
-  const detailQuery = useQuery({ queryKey: ["project", id], queryFn: () => fetchProjectDetail(id) });
+  // Re-sonde pendant que la copie du dossier Google Drive tourne en
+  // arrière-plan (8 décembre 2026) — s'arrête de lui-même une fois
+  // "ready"/"failed", même précédent que le badge du Centre d'actions
+  // (AppShell.tsx, refetchInterval fixe), sous forme conditionnelle ici.
+  const detailQuery = useQuery({
+    queryKey: ["project", id],
+    queryFn: () => fetchProjectDetail(id),
+    refetchInterval: (query) => (query.state.data?.project.driveFolderStatus === "pending" ? 4000 : false),
+  });
   const project = detailQuery.data?.project;
   const [optionsOpen, setOptionsOpen] = useState(false);
   // Signaux d'ouverture pour les raccourcis du menu Options (Créer un
@@ -282,7 +290,13 @@ export function ProjectDetail({ id, onClose }: ProjectDetailProps) {
 
               <ProjectInvoicePlan projectId={project.id} />
 
-              <ProjectDocuments projectId={project.id} budgetId={project.budgetId} />
+              <ProjectDocuments
+                projectId={project.id}
+                budgetId={project.budgetId}
+                driveFolderStatus={project.driveFolderStatus}
+                driveFolderUrl={project.driveFolderUrl}
+                driveFolderError={project.driveFolderError}
+              />
 
               <ProjectWarranty project={project} />
 

@@ -11,6 +11,7 @@ import {
   canSeeFinancialValues,
   canEditGanttSchedule,
   canManageRollingDocuments,
+  canManageRolling,
   canPurgeDossier,
 } from "@gsc-pilot/business-rules";
 import { requireAuth, requirePermission } from "../../auth/middleware.js";
@@ -30,6 +31,7 @@ import {
   setRollingCompleted,
   deleteRolling,
   getApprovedRollingTimeEntries,
+  retryRollingDriveFolder,
 } from "./service.js";
 import { activateRollingGantt } from "../gantt/service.js";
 import { createRollingDocumentUploadUrl, confirmRollingDocumentUpload, listRollingDocuments, getRollingDocumentDownloadUrl } from "./documents.js";
@@ -270,4 +272,11 @@ rollingsRouter.post("/rollings/:id/documents", requireAuth, requirePermission(ca
 rollingsRouter.get("/rollings/documents/:documentId/download-url", requireAuth, requirePermission(canAccessOverviewViews), async (req, res) => {
   const documentId = z.uuid().parse(req.params.documentId);
   res.json({ url: await getRollingDocumentDownloadUrl(documentId) });
+});
+
+/** Réessayer la copie du dossier Google Drive — voir projects/routes.ts, même mécanisme exact (canManageRolling, pas canManageRollingDocuments). */
+rollingsRouter.post("/rollings/:id/drive-folder/retry", requireAuth, requirePermission((persona) => canManageRolling(persona)), async (req, res) => {
+  const id = z.uuid().parse(req.params.id);
+  await retryRollingDriveFolder(id);
+  res.status(202).json({ driveFolderStatus: "pending" });
 });

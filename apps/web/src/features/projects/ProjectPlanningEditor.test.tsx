@@ -65,6 +65,9 @@ const baseProject: ProjectDetail = {
   archivedAt: null,
   closedAt: null,
   deletedAt: null,
+  driveFolderStatus: "none",
+  driveFolderUrl: null,
+  driveFolderError: null,
 };
 
 function renderEditor(project: ProjectDetail, persona: Employee["persona"]) {

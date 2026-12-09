@@ -77,6 +77,9 @@ const rolling: RollingDetailDto = {
   priority: 0,
   dueDate: null,
   enteredGanttAt: null,
+  driveFolderStatus: "none",
+  driveFolderUrl: null,
+  driveFolderError: null,
 };
 
 const purchaseEntry: ProjectPurchaseEntryDto = {
