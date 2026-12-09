@@ -132,6 +132,15 @@ export function ProjectDocuments({ projectId, budgetId, driveFolderStatus, drive
       </div>
 
       <ul className="notes-list">
+        {driveFolderStatus === "none" && canRetryDrive && (
+          <li>
+            <span>Dossier Google Drive</span>
+            <div className="note-meta">Jamais créé — ce projet existait avant cette fonctionnalité.</div>
+            <button type="button" className="btn btn-small" disabled={retryDriveFolderMutation.isPending} onClick={() => retryDriveFolderMutation.mutate()}>
+              {retryDriveFolderMutation.isPending ? "…" : "Créer le dossier"}
+            </button>
+          </li>
+        )}
         {driveFolderStatus === "ready" && (
           <li>
             <button type="button" className="link-button" onClick={() => window.open(driveFolderUrl!, "_blank", "noopener")}>
