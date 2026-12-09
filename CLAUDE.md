@@ -2623,7 +2623,18 @@ Google Cloud/Render, à faire par Marie :
 
 SQL de la migration (`20261208234145_google_drive_folders`, purement
 additive — 4 colonnes nullables/avec défaut sur `Project` et `Rolling`
-chacun, 2 colonnes nullables sur `Settings`) remis à Marie, **en attente de
-sa confirmation explicite avant de pousser** (règle du 13 novembre, sans
-exception) — committé localement en attendant, même mécanisme que toutes
-les fois précédentes.
+chacun, 2 colonnes nullables sur `Settings`) remis à Marie, confirmé collé
+(« c'est fait ») avant le push (règle du 13 novembre respectée) — **poussé
+(`ca6934e`)**.
+
+**Mise en place réelle faite par Marie le 9 décembre 2026, guidée étape
+par étape (Google Cloud Console → compte de service → partage du Lecteur
+partagé « GSC - Client - Projets » en Gestionnaire de contenu → clé dans
+Render → identifiants dans Paramètres)** : le dossier modèle (« Dossier
+Exemple ») et le dossier parent sont tous les deux le même Lecteur
+partagé — les nouveaux dossiers de projet/roulement apparaissent à côté
+de « Dossier Exemple », jamais dans un sous-dossier séparé. **Confirmé
+fonctionnel de bout en bout en production** (« ça fonctionne, le dossier
+est apparu ») : premier vrai Projet test créé, dossier Drive copié et
+lien apparu dans Documents comme prévu. Chantier entièrement clos — plus
+rien en attente côté Google Cloud/Render pour cette fonctionnalité.
