@@ -90,6 +90,17 @@ export function fetchPunchableEmployees(): Promise<{ employees: PunchableEmploye
   return apiFetch("/api/time-entries/employees");
 }
 
+/** Pour le filtre "Employé" de la vue Temps seulement — inclut les employés archivés, voir TimePunchPage.tsx. */
+export interface TimeEntryFilterEmployeeDto {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+export function fetchTimeEntryFilterEmployees(): Promise<{ employees: TimeEntryFilterEmployeeDto[] }> {
+  return apiFetch("/api/time-entries/filter-employees");
+}
+
 /** reference : "project:<id>" | "rolling:<id>" | "service:<id>" | "internal" — voir ReferenceFilterInput, TimePunchPage.tsx. */
 export interface TimeEntryListFilter {
   dateFrom?: string;

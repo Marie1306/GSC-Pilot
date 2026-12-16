@@ -17,6 +17,7 @@ import {
   listRollingOptions,
   listBonDeTravailOptions,
   listPunchableEmployees,
+  listTimeEntryFilterEmployees,
 } from "./service.js";
 
 export const timeEntriesRouter = Router();
@@ -55,6 +56,16 @@ timeEntriesRouter.get(
   requirePermission((persona) => canPunchForOtherEmployee(persona)),
   async (_req, res) => {
     res.json({ employees: await listPunchableEmployees() });
+  },
+);
+
+/** Filtre "Employé" de la vue Temps — inclut les employés archivés (lecture seule), voir listTimeEntryFilterEmployees. */
+timeEntriesRouter.get(
+  "/time-entries/filter-employees",
+  requireAuth,
+  requirePermission((persona) => canPunchForOtherEmployee(persona)),
+  async (_req, res) => {
+    res.json({ employees: await listTimeEntryFilterEmployees() });
   },
 );
 

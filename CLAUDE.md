@@ -2638,3 +2638,60 @@ fonctionnel de bout en bout en production** (« ça fonctionne, le dossier
 est apparu ») : premier vrai Projet test créé, dossier Drive copié et
 lien apparu dans Documents comme prévu. Chantier entièrement clos — plus
 rien en attente côté Google Cloud/Render pour cette fonctionnalité.
+
+### Rattrapage — bouton pour un Projet/Roulement déjà existant (16 décembre 2026)
+
+Demande explicite de Marie une fois le dossier modèle complété : « j'aimerais
+pouvoir faire l'exercice avec un projet déjà rentré » (2440/2443/2430 — elle
+en aura besoin bientôt). Un projet déjà en production reste à
+`driveFolderStatus:"none"` pour toujours (confirmé volontaire ci-dessus) — et
+rien n'affichait de bouton pour ce statut dans Documents, seulement pour
+"ready"/"pending"/"failed".
+
+**Corrigé** : nouvelle branche `driveFolderStatus === "none"` dans
+`ProjectDocuments.tsx`/`RollingDocuments.tsx` — bouton « Créer le dossier »
+(visible seulement si `canManageProject`/`canManageRolling`, même porte que
+Réessayer), réutilise **tel quel** `retryProjectDriveFolder`/
+`retryRollingDriveFolder` déjà existants (acceptent déjà n'importe quel
+statut de départ) — aucun changement backend, aucune migration. Poussé
+(`d7e8a16`).
+
+## Punch et heures — employés archivés inclus dans le filtre « Employé » (16 décembre 2026)
+
+Question de Marie : un employé archivé (`Employee.active = false`, l'« archiver »
+du menu Employés aux Paramètres) reste-t-il visible/recherchable dans la vue
+Temps (Direction) ? Réponse trouvée par lecture de code : **visible oui**
+(`listAllTimeEntries` ne filtre jamais sur `active`, seulement `deletedAt`),
+**recherchable non** — le menu déroulant « Employé » de cette page utilise
+`listPunchableEmployees` (`where: { active: true }`), qui exclut tout employé
+archivé ; aucune recherche par nom en texte libre en renfort. Demande
+explicite de corriger : « inclus-les dans le menu, regroupés à part ».
+
+**`listPunchableEmployees` jamais touchée** — confirmé par grep qu'elle sert
+aussi (via `fetchPunchableEmployees`) à ~10 sélecteurs « à qui assigner une
+NOUVELLE opération » (`ManualEntryModal`/`StartTaskModal` — puncher pour
+quelqu'un, livreur sur `ProjectFulfillment`/`RollingDetail`/
+`ExternalSaleFulfillment`, technicien sur `BonDeTravailDetail`/
+`ServiceCallForm`/`ServiceCallDetail`, employé sur `InterruptionsPanel`/
+`GanttPage`) — tous doivent rester actifs seulement, cohérent avec la règle
+déjà affichée dans `EmployeesCard.tsx` (« Un utilisateur archivé ne peut plus
+... être sélectionné dans les opérations »). Chercher l'historique d'un
+employé parti est un geste de LECTURE, pas une nouvelle opération — mérite
+sa propre liste, jamais la même.
+
+**Nouvelle `listTimeEntryFilterEmployees`** (`timeEntries/service.ts`) — tous
+les employés, `active` exposé, triés actifs d'abord. Nouvelle route `GET
+/time-entries/filter-employees` (même garde `canPunchForOtherEmployee` que
+la route existante). Frontend : `TimePunchPage.tsx` bascule son menu
+déroulant « Employé » sur cette nouvelle source — deux `<optgroup>`
+(« Actifs » / « Archivés », le second masqué s'il est vide).
+
+Vérifié contre Postgres local (script jetable, supprimé après usage) :
+`listPunchableEmployees` exclut toujours l'employé archivé (inchangée) ;
+`listTimeEntryFilterEmployees` inclut les deux, `active` correct pour chacun ;
+filtrer `listAllTimeEntries` par l'id d'un employé archivé retrouve bien son
+punch (aucun filtre `active` ne bloquait déjà ça côté backend — seul le
+menu qui empêchait de le sélectionner). `npm run typecheck && npm run lint
+&& npm test && npm run build` verts (587 tests, inchangé — correctif de
+lecture/affichage pur, déjà couvert par la vérification Postgres directe).
+Aucune migration.

@@ -15,7 +15,7 @@ import {
   fetchProjectOptions,
   fetchRollingOptions,
   fetchBonDeTravailOptions,
-  fetchPunchableEmployees,
+  fetchTimeEntryFilterEmployees,
   stopTimer,
   approveTimeEntry,
   deleteTimeEntry,
@@ -225,7 +225,7 @@ export function TimePunchPage() {
   const projectOptionsQuery = useQuery({ queryKey: ["time-entries", "project-options"], queryFn: fetchProjectOptions });
   const rollingOptionsQuery = useQuery({ queryKey: ["time-entries", "rolling-options"], queryFn: fetchRollingOptions });
   const bonDeTravailOptionsQuery = useQuery({ queryKey: ["time-entries", "bon-de-travail-options"], queryFn: fetchBonDeTravailOptions });
-  const employeeOptionsQuery = useQuery({ queryKey: ["time-entries", "employees"], queryFn: fetchPunchableEmployees, enabled: isDirection });
+  const employeeOptionsQuery = useQuery({ queryKey: ["time-entries", "filter-employees"], queryFn: fetchTimeEntryFilterEmployees, enabled: isDirection });
   const referenceOptions: ReferenceOption[] = [
     ...(projectOptionsQuery.data?.projects ?? []).map((p) => ({ id: `project:${p.id}`, label: p.label })),
     ...(rollingOptionsQuery.data?.rollings ?? []).map((r) => ({ id: `rolling:${r.id}`, label: r.label })),
@@ -389,11 +389,26 @@ export function TimePunchPage() {
               <label htmlFor="punch-employee-filter">Employé</label>
               <select id="punch-employee-filter" value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)}>
                 <option value="">Tous les employés</option>
-                {(employeeOptionsQuery.data?.employees ?? []).map((candidate) => (
-                  <option key={candidate.id} value={candidate.id}>
-                    {candidate.name}
-                  </option>
-                ))}
+                <optgroup label="Actifs">
+                  {(employeeOptionsQuery.data?.employees ?? [])
+                    .filter((candidate) => candidate.active)
+                    .map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        {candidate.name}
+                      </option>
+                    ))}
+                </optgroup>
+                {(employeeOptionsQuery.data?.employees ?? []).some((candidate) => !candidate.active) && (
+                  <optgroup label="Archivés">
+                    {(employeeOptionsQuery.data?.employees ?? [])
+                      .filter((candidate) => !candidate.active)
+                      .map((candidate) => (
+                        <option key={candidate.id} value={candidate.id}>
+                          {candidate.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
               </select>
             </div>
           )}

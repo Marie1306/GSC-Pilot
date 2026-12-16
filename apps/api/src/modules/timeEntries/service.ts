@@ -673,6 +673,30 @@ export async function listPunchableEmployees(): Promise<PunchableEmployeeDto[]> 
   }));
 }
 
+export interface TimeEntryFilterEmployeeDto {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+/**
+ * Employés pour le filtre "Employé" de la vue Temps/Direction (16 décembre
+ * 2026, demande explicite de Marie) — contrairement à listPunchableEmployees
+ * ci-dessus (utilisée partout ailleurs pour choisir à QUI assigner une
+ * NOUVELLE opération : punch manuel, livreur, technicien assigné — toujours
+ * actifs seulement), cette liste inclut aussi les employés archivés :
+ * retrouver l'historique d'un employé parti reste un geste de LECTURE,
+ * jamais une nouvelle opération. `active` exposé pour que le frontend
+ * regroupe les deux dans le sélecteur, jamais mélangés sans distinction.
+ */
+export async function listTimeEntryFilterEmployees(): Promise<TimeEntryFilterEmployeeDto[]> {
+  const employees = await prisma.employee.findMany({
+    select: { id: true, name: true, active: true },
+    orderBy: [{ active: "desc" }, { name: "asc" }],
+  });
+  return employees;
+}
+
 export interface BonDeTravailOptionDto {
   id: string;
   label: string;
