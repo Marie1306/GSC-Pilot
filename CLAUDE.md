@@ -2656,6 +2656,81 @@ Réessayer), réutilise **tel quel** `retryProjectDriveFolder`/
 statut de départ) — aucun changement backend, aucune migration. Poussé
 (`d7e8a16`).
 
+## Projet sans budgétaire — comparatif des heures réelles par catégorie (17 décembre 2026)
+
+Rapporté par Marie (capture d'écran du projet 2267) : « dans un projet sans
+budgétaire, le calcul des heures ne se fait qu'en bloc. J'aimerais qu'il
+soit divisé comme les autres projets. Par catégorie (Conception,
+fabrication, progr.... etc) » — puis, en précisant : « Les punchs sont
+suffisamment détaillés pour obtenir un meilleur résumé ».
+
+**Cause confirmée par lecture de code** : `computeProjectFinancials`
+(`apps/api/src/modules/projects/service.ts`) ne construit `comparatif` (le
+tableau par catégorie — « Comparatif planifié vs réel » sur ProjectDetail,
+« Comparatif main-d'oeuvre » sur le Post-mortem) que `if (budgetId)` — vide
+sinon, donc les deux tableaux restent masqués (`comparatif.length > 0`) et
+seul le total brut survit dans « Coûts planifiés et réels » (`costBreakdown`,
+`getPostMortem`, jamais touché ici : `plannedLaborCost` vient déjà de la
+somme de `comparatif`, donc 0 sans budgétaire — correct, rien n'est
+réellement planifié par catégorie dans ce cas). Marie avait raison : les
+punchs n'ont jamais eu besoin d'un budgétaire pour être détaillés —
+`TimeEntry.category`/`taskId` viennent du même catalogue unique de 13
+catégories et du même catalogue `PunchableTask` que pour un projet
+budgétaire (`listPunchableTasks`, jamais filtré par projet ni par
+budgétaire — confirmé en lisant `timeEntries/service.ts`). Seule la
+construction du CÔTÉ PLANIFIÉ est réellement bloquée pour un projet sans
+budgétaire : `ProjectPlanningEditor.tsx` ne collecte jamais qu'un seul
+total (« Heures planifiées (total) », « sans détail d'heures par
+catégorie » — texte déjà affiché à l'écran, décision confirmée le 19 août
+2026), donc aucune ligne par catégorie n'existe à comparer.
+
+**Portée confirmée avec Marie (AskUserQuestion)** : Projet seulement pour
+l'instant — Roulement a exactement le même mécanisme partagé
+(`ProjectComparatifRow` réutilisé tel quel par `rollings/service.ts`,
+`computeRollingFinancials`) et donc le même trou, mais Marie a choisi de
+ne pas l'étendre dans ce lot (son exemple, 2267, est un Projet). À
+reconsidérer si elle rapporte le même problème pour un roulement.
+
+**Corrigé** : `computeProjectFinancials` gagne une branche `else` (projet
+sans budgétaire) qui construit `comparatif` directement depuis
+`actualByCategory` (déjà calculé, inchangé) — une ligne par catégorie
+réellement punchée, triée dans le même ordre d'affichage qu'un budgétaire
+(`BUDGET_CATEGORY_SLUGS`) plutôt que l'ordre arbitraire d'arrivée des
+punchs — avec détail par tâche (même esprit que le 24 août 2026 pour un
+projet budgétaire : `TimeEntry.taskId` groupé par catégorie, libellés
+résolus via `PunchableTask`, jamais besoin de passer par une ligne
+budgétaire puisqu'il n'y en a pas). `ProjectComparatifRow`/
+`ProjectComparatifTaskRow` : `plannedHours`/`hoursDelta` deviennent
+optionnels (jusqu'ici toujours présents) — absents dans ce nouveau cas,
+plutôt qu'un faux « 0 planifié » qui ferait ressortir CHAQUE catégorie en
+rouge comme « dépassée » alors que rien n'a été dépassé (rien n'a été
+planifié du tout).
+
+Frontend (`ProjectDetail.tsx`, `ProjectPostMortem.tsx`,
+`ProjectPostMortemExportView.tsx`) : colonnes « H planifiées »/« Écart H »
+masquées quand `comparatif[0]?.plannedHours === undefined` — même repli
+déjà en place pour les colonnes $ (`plannedCost !== undefined`), étendu
+aux heures. Titre/sous-titre de section adaptés dans ce cas (« Heures
+réelles par catégorie » / « projet sans budgétaire d'origine... » plutôt
+que la phrase sur le dépassement, qui ne s'applique pas sans plan). Les 3
+fichiers lisent le même `comparatif` déjà envoyé par l'API — aucun
+changement de route, aucun nouveau endpoint.
+
+Vérifié contre Postgres local (script jetable, supprimé après usage,
+cluster `pg_ctlcluster 16 main start` relancé) : projet direct (`budgetId`
+nul), punchs sur 2 catégories (Conception : 2 entrées, une rattachée à une
+tâche, une non ; Fabrication : 1 entrée rattachée + 1 entrée NON approuvée
+à valeurs sentinelles) → comparatif avec les 2 catégories dans le bon
+ordre, `plannedHours`/`hoursDelta` absents partout, heures/coûts réels
+exacts (l'entrée non approuvée jamais comptée), tâche de Conception
+correcte (2h sur les 3h de la catégorie, l'autre heure sans tâche), vue
+Employé (`showFinancials=false`) garde les heures mais masque les $,
+`costBreakdown` inchangé (Main-d'oeuvre : planifié 0, réel = somme exacte
+des 2 catégories). `npm run typecheck && npm run lint && npm test && npm
+run build` verts (587 tests, inchangé — correctif de lecture/affichage
+pur, aucune nouvelle règle métier testée séparément). Aucune migration —
+rien à coller dans Supabase pour ce correctif. **Poussé (`22a92bc`)**.
+
 ## Punch et heures — employés archivés inclus dans le filtre « Employé » (16 décembre 2026)
 
 Question de Marie : un employé archivé (`Employee.active = false`, l'« archiver »
