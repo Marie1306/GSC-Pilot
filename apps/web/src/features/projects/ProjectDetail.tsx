@@ -219,18 +219,20 @@ export function ProjectDetail({ id, onClose }: ProjectDetailProps) {
 
               {project.comparatif.length > 0 && (
                 <div style={{ marginBottom: 20 }}>
-                  <h3 style={{ fontSize: 15, marginBottom: 4 }}>Comparatif planifié vs réel</h3>
+                  <h3 style={{ fontSize: 15, marginBottom: 4 }}>{project.comparatif[0]?.plannedHours !== undefined ? "Comparatif planifié vs réel" : "Heures réelles par catégorie"}</h3>
                   <p style={{ margin: "0 0 10px", color: "var(--gsc-color-muted)", fontSize: 13 }}>
-                    Par catégorie — les valeurs réelles deviennent rouges uniquement lorsqu'elles dépassent le planifié.
+                    {project.comparatif[0]?.plannedHours !== undefined
+                      ? "Par catégorie — les valeurs réelles deviennent rouges uniquement lorsqu'elles dépassent le planifié."
+                      : "Projet sans budgétaire d'origine — aucun plan par catégorie à comparer, seul le réel est détaillé ici."}
                   </p>
                   <div style={{ overflowX: "auto" }}>
                     <table className="comparatif-table">
                       <thead>
                         <tr>
                           <th>Catégorie</th>
-                          <th>H planifiées</th>
+                          {project.comparatif[0]?.plannedHours !== undefined && <th>H planifiées</th>}
                           <th>H réelles</th>
-                          <th>Écart H</th>
+                          {project.comparatif[0]?.plannedHours !== undefined && <th>Écart H</th>}
                           {project.comparatif[0]?.plannedCost !== undefined && (
                             <>
                               <th>Coût planifié</th>
@@ -246,12 +248,14 @@ export function ProjectDetail({ id, onClose }: ProjectDetailProps) {
                             <td>
                               <strong>{row.categoryLabel}</strong>
                             </td>
-                            <td>{row.plannedHours} h</td>
-                            <td className={row.hoursDelta > 0 ? "over-budget" : ""}>{row.actualHours} h</td>
-                            <td className={row.hoursDelta > 0 ? "over-budget" : ""}>
-                              {row.hoursDelta > 0 ? "+" : ""}
-                              {row.hoursDelta} h
-                            </td>
+                            {row.plannedHours !== undefined && <td>{row.plannedHours} h</td>}
+                            <td className={(row.hoursDelta ?? 0) > 0 ? "over-budget" : ""}>{row.actualHours} h</td>
+                            {row.hoursDelta !== undefined && (
+                              <td className={row.hoursDelta > 0 ? "over-budget" : ""}>
+                                {row.hoursDelta > 0 ? "+" : ""}
+                                {row.hoursDelta} h
+                              </td>
+                            )}
                             {row.plannedCost !== undefined && (
                               <>
                                 <td>{formatCurrency(row.plannedCost)}</td>

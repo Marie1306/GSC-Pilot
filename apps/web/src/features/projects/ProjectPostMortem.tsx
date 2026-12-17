@@ -121,17 +121,19 @@ export function ProjectPostMortem({ projectId, onClose }: ProjectPostMortemProps
                 <div style={{ marginBottom: 20 }}>
                   <h3 style={{ fontSize: 15, marginBottom: 4 }}>Comparatif main-d'oeuvre</h3>
                   <p style={{ margin: "0 0 10px", color: "var(--gsc-color-muted)", fontSize: 13 }}>
-                    Par catégorie, détaillé par tâche — les valeurs réelles deviennent rouges uniquement lorsqu'elles dépassent le
-                    planifié.
+                    Par catégorie, détaillé par tâche
+                    {postMortem.comparatif[0]?.plannedHours !== undefined
+                      ? " — les valeurs réelles deviennent rouges uniquement lorsqu'elles dépassent le planifié."
+                      : " — projet sans budgétaire d'origine, aucun plan par catégorie à comparer : seul le réel est détaillé ici."}
                   </p>
                   <div style={{ overflowX: "auto" }}>
                     <table className="comparatif-table">
                       <thead>
                         <tr>
                           <th>Catégorie</th>
-                          <th>H planifiées</th>
+                          {postMortem.comparatif[0]?.plannedHours !== undefined && <th>H planifiées</th>}
                           <th>H réelles</th>
-                          <th>Écart H</th>
+                          {postMortem.comparatif[0]?.plannedHours !== undefined && <th>Écart H</th>}
                           {postMortem.comparatif[0]?.plannedCost !== undefined && (
                             <>
                               <th>Coût planifié</th>
@@ -148,12 +150,14 @@ export function ProjectPostMortem({ projectId, onClose }: ProjectPostMortemProps
                               <td>
                                 <strong>{row.categoryLabel}</strong>
                               </td>
-                              <td>{row.plannedHours} h</td>
-                              <td className={row.hoursDelta > 0 ? "over-budget" : ""}>{row.actualHours} h</td>
-                              <td className={row.hoursDelta > 0 ? "over-budget" : ""}>
-                                {row.hoursDelta > 0 ? "+" : ""}
-                                {row.hoursDelta} h
-                              </td>
+                              {row.plannedHours !== undefined && <td>{row.plannedHours} h</td>}
+                              <td className={(row.hoursDelta ?? 0) > 0 ? "over-budget" : ""}>{row.actualHours} h</td>
+                              {row.hoursDelta !== undefined && (
+                                <td className={row.hoursDelta > 0 ? "over-budget" : ""}>
+                                  {row.hoursDelta > 0 ? "+" : ""}
+                                  {row.hoursDelta} h
+                                </td>
+                              )}
                               {row.plannedCost !== undefined && (
                                 <>
                                   <td>{formatCurrency(row.plannedCost)}</td>
@@ -168,12 +172,14 @@ export function ProjectPostMortem({ projectId, onClose }: ProjectPostMortemProps
                             {row.tasks?.map((task) => (
                               <tr key={task.taskId} className="comparatif-task-row">
                                 <td>{task.taskLabel}</td>
-                                <td>{task.plannedHours} h</td>
-                                <td className={task.hoursDelta > 0 ? "over-budget" : ""}>{task.actualHours} h</td>
-                                <td className={task.hoursDelta > 0 ? "over-budget" : ""}>
-                                  {task.hoursDelta > 0 ? "+" : ""}
-                                  {task.hoursDelta} h
-                                </td>
+                                {task.plannedHours !== undefined && <td>{task.plannedHours} h</td>}
+                                <td className={(task.hoursDelta ?? 0) > 0 ? "over-budget" : ""}>{task.actualHours} h</td>
+                                {task.hoursDelta !== undefined && (
+                                  <td className={task.hoursDelta > 0 ? "over-budget" : ""}>
+                                    {task.hoursDelta > 0 ? "+" : ""}
+                                    {task.hoursDelta} h
+                                  </td>
+                                )}
                                 {task.plannedCost !== undefined && (
                                   <>
                                     <td>{formatCurrency(task.plannedCost)}</td>

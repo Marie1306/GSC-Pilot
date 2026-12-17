@@ -23,6 +23,7 @@ import {
   canSeeFinancialValues,
   BUDGET_CATEGORY_GROUP,
   BUDGET_CATEGORY_LABELS,
+  BUDGET_CATEGORY_SLUGS,
   BACKUP_ELIGIBLE_ALIAS,
   sectionSummary,
   computeBillingPlan,
@@ -536,9 +537,10 @@ export async function listProjects(viewerPersona: Persona): Promise<ProjectListI
 export interface ProjectComparatifTaskRow {
   taskId: string;
   taskLabel: string;
-  plannedHours: number;
+  /** Absent pour un projet sans budgétaire d'origine — rien à planifier par tâche dans ce cas, voir ProjectComparatifRow. */
+  plannedHours?: number;
   actualHours: number;
-  hoursDelta: number;
+  hoursDelta?: number;
   plannedCost?: number;
   actualCost?: number;
   costDelta?: number;
@@ -547,13 +549,27 @@ export interface ProjectComparatifTaskRow {
 export interface ProjectComparatifRow {
   category: string;
   categoryLabel: string;
-  plannedHours: number;
+  /**
+   * Absent pour un projet sans budgétaire d'origine (16 décembre 2026,
+   * demande explicite de Marie — exemple 2267) : contrairement à un projet
+   * converti depuis un budgétaire, un projet créé directement n'a jamais de
+   * plan PAR CATÉGORIE — seulement un total unique
+   * (ProjectPlanningEditor.tsx, "Heures planifiées (total)"), qu'aucune
+   * ligne budgétaire ne permet de répartir. Plutôt que d'afficher un faux
+   * "0 planifié" qui ferait ressortir chaque catégorie comme "dépassée" en
+   * rouge, ces champs restent absents — le frontend masque alors les
+   * colonnes Planifié/Écart (même repli que plannedCost déjà en place) et
+   * n'affiche que le réel, regroupé par catégorie à partir de
+   * TimeEntry.category/taskId (déjà aussi détaillés que pour un projet
+   * budgétaire, voir computeProjectFinancials).
+   */
+  plannedHours?: number;
   actualHours: number;
-  hoursDelta: number;
+  hoursDelta?: number;
   plannedCost?: number;
   actualCost?: number;
   costDelta?: number;
-  /** Absent pour un projet sans budgétaire d'origine (rien à détailler par tâche). */
+  /** Absent pour un projet sans budgétaire d'origine ET sans aucun punch encore rattaché à une tâche précise. */
   tasks?: ProjectComparatifTaskRow[];
 }
 
@@ -759,7 +775,7 @@ async function computeProjectFinancials(
     atRiskThreshold: Number(settings.marginAtRiskThreshold),
   });
 
-  let comparatif: ProjectComparatifRow[] = [];
+  let comparatif: ProjectComparatifRow[];
   let plannedHoursValue = 0;
   let actualHoursValue = 0;
   let actualBackupCost = 0;
@@ -816,6 +832,58 @@ async function computeProjectFinancials(
         tasks,
       };
     });
+  } else {
+    // Projet sans budgétaire d'origine (16 décembre 2026, demande explicite
+    // de Marie — exemple 2267) : aucune ligne budgétaire à parcourir, mais
+    // TimeEntry.category/taskId portent déjà exactement le même détail que
+    // pour un projet budgétaire (même catalogue de 13 catégories, même
+    // PunchableTask — voir categories.ts/listPunchableTasks, jamais
+    // spécifiques à UN budgétaire précis). Comparatif construit directement
+    // à partir du réel, jamais de colonne Planifié/Écart (voir
+    // ProjectComparatifRow) — rien n'a été planifié par catégorie dans ce
+    // cas, contrairement à project.plannedHours (un seul total, voir
+    // ProjectPlanningEditor.tsx).
+    const taskIds = [...new Set(timeEntries.map((entry) => entry.taskId).filter((id): id is string => id !== null))];
+    const tasksCatalog = taskIds.length
+      ? await prisma.punchableTask.findMany({ where: { id: { in: taskIds } }, select: { id: true, label: true } })
+      : [];
+    const taskLabelById = new Map(tasksCatalog.map((task) => [task.id, task.label]));
+    const taskIdsByCategory = new Map<string, Set<string>>();
+    for (const entry of timeEntries) {
+      if (!entry.taskId) continue;
+      const set = taskIdsByCategory.get(entry.category) ?? new Set<string>();
+      set.add(entry.taskId);
+      taskIdsByCategory.set(entry.category, set);
+    }
+    // Même ordre d'affichage qu'un budgétaire (BUDGET_CATEGORY_SLUGS, suivi
+    // par les sections du modèle de budgétaire) plutôt que l'ordre
+    // arbitraire d'arrivée des punchs.
+    const categoryOrder = new Map<string, number>(BUDGET_CATEGORY_SLUGS.map((slug, index) => [slug, index]));
+    comparatif = actualByCategory
+      .map((row) => {
+        const taskIdsForCategory = taskIdsByCategory.get(row.category);
+        const tasks: ProjectComparatifTaskRow[] | undefined = taskIdsForCategory?.size
+          ? [...taskIdsForCategory]
+              .map((taskId) => {
+                const taskActual = actualByTaskMap.get(taskId);
+                return {
+                  taskId,
+                  taskLabel: taskLabelById.get(taskId) ?? taskId,
+                  actualHours: taskActual?.hours ?? 0,
+                  ...(showFinancials && { actualCost: round2(taskActual?.cost ?? 0) }),
+                };
+              })
+              .sort((a, b) => a.taskLabel.localeCompare(b.taskLabel))
+          : undefined;
+        return {
+          category: row.category,
+          categoryLabel: BUDGET_CATEGORY_LABELS[row.category as BudgetCategorySlug] ?? row.category,
+          actualHours: row.hours,
+          ...(showFinancials && { actualCost: row.cost }),
+          tasks,
+        };
+      })
+      .sort((a, b) => (categoryOrder.get(a.category) ?? 999) - (categoryOrder.get(b.category) ?? 999));
   }
 
   return {
